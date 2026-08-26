@@ -40,6 +40,7 @@ function renderHome(el) {
         + '</section>'
         + '<section class="card quick-section"><div class="card-title"><div><span class="card-kicker">SHORTCUTS</span><span>快捷操作</span></div><small>常用业务入口</small></div>'
         + '<div class="quick-actions">'
+        + "<button class=\"quick-action primary\" onclick=\"goPage('prod/sales')\"><strong>新项目导入</strong><span>销售订单 → 计划 → 工单 → 现场</span></button>"
         + '<button class="quick-action primary" onclick="goPage(\'prod/workorder\')"><strong>新建工单</strong><span>创建生产任务</span></button>'
         + '<button class="quick-action" onclick="goPage(\'inv/inbound\')"><strong>入库登记</strong><span>处理物料入库</span></button>'
         + '<button class="quick-action" onclick="goPage(\'qm/incoming\')"><strong>来料检验</strong><span>登记质检结果</span></button>'

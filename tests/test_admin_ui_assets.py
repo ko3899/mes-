@@ -40,3 +40,9 @@ def test_collector_pages_show_missing_master_card():
     css = (ROOT / 'frontend/static/css/collector.css').read_text(encoding='utf-8')
     assert '.notice-block' in css
     assert '.readiness-warning' in css
+
+
+def test_home_has_new_project_import_shortcut():
+    source = (ROOT / 'admin/static/js/pages/home.js').read_text(encoding='utf-8')
+    assert '新项目导入' in source
+    assert "goPage('prod/sales')" in source
