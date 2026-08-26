@@ -38,6 +38,17 @@
     function empty(title, detail) {
       var box = node('div', 'empty-state'); box.append(node('strong', '', title), node('span', '', detail)); return box;
     }
+    function showError(result, host) {
+      if (result && result.category === 'missing_master') {
+        var box = node('div', 'notice-block');
+        box.append(node('strong', '', '无法操作：缺少数据'));
+        box.append(node('p', '', result.message || '缺少必要的主数据'));
+        box.append(node('span', '', result.hint || '请联系管理员补齐数据后重试'));
+        (host || container).append(box);
+        return;
+      }
+      ui.toast(result && result.message || '操作未完成');
+    }
     function loading() { return node('div', 'loading', '正在读取现场数据…'); }
     function field(label, input) {
       var wrap = node('label', 'field'); wrap.append(node('span', '', label), input); return wrap;
@@ -65,6 +76,14 @@
       var track = node('div', 'progress-track'); var fill = node('i'); fill.style.width = progress + '%'; track.append(fill);
       footer.append(track, node('span', 'progress-text', progress + '%'));
       card.append(head, meta, footer);
+      if (task.readiness && task.readiness.ok === false) {
+        var missingNames = (task.readiness.missing || []).map(function (m) { return m.item; }).join('、') || '数据不完整';
+        var firstAction = task.readiness.missing && task.readiness.missing.length
+          ? task.readiness.missing[0].action : '请联系管理员补齐数据';
+        var warn = node('div', 'readiness-warning');
+        warn.append(node('strong', '', '暂不可用：缺少' + missingNames), node('span', '', firstAction));
+        card.prepend(warn);
+      }
       if (showActions && [0, 1].includes(Number(task.status))) {
         var actions = node('div', 'action-row');
         if (Number(task.status) === 0) actions.append(button('开始任务', 'button-secondary', async function () {
@@ -89,7 +108,7 @@
       });
       quick.append(grid); container.append(quick);
       var result = await api.summary(); if (token !== generation) return;
-      if (!result.ok) { ui.toast(result.message); return; }
+      if (!result.ok) { showError(result); return; }
       var values = [result.data.pending_tasks, result.data.today_reports, result.data.pending_inspections];
       metrics.querySelectorAll('strong').forEach(function (element, index) { element.textContent = String(values[index] || 0); });
     }
@@ -99,7 +118,9 @@
       if (!result.ok) { host.append(empty('未识别此条码', result.message)); return; }
       var data = result.data; var card = section('识别结果', data.kind === 'product' ? '产品码' : data.kind === 'task' ? '任务码' : '工单码');
       card.append(node('div', 'list-row', data.entity.product_name || data.entity.task_no || data.entity.order_no || data.entity.code));
-      if (!data.tasks.length) card.append(empty('没有可操作任务', '当前用户没有该条码关联的待完成任务。'));
+      if (!data.tasks.length) {
+        host.append(empty('没有可操作任务', '当前用户没有该条码关联的待完成任务；如有数据缺失，请联系管理员补全并生成任务。'));
+      }
       data.tasks.forEach(function (task) { card.append(taskCard(task, true)); }); host.append(card);
     }
     function renderScan() {
@@ -123,7 +144,7 @@
       container.append(intro(reportMode ? 'PRODUCTION REPORT' : 'MY ASSIGNMENTS', reportMode ? '生产报工' : '我的任务', reportMode ? '选择一项待完成任务，提交本次合格与不良数量。' : '仅显示分配给当前登录用户的生产任务。'));
       var host = node('div'); host.append(loading()); container.append(host);
       var result = await api.tasks(); if (token !== generation) return; clear(host);
-      if (!result.ok) { host.append(empty('任务读取失败', result.message)); return; }
+      if (!result.ok) { showError(result, host); return; }
       var tasks = result.data.list || [];
       if (reportMode) tasks = tasks.filter(function (task) { return [0, 1].includes(Number(task.status)); });
       if (!tasks.length) { host.append(empty(reportMode ? '暂无可报工任务' : '暂无个人任务', '新任务分配后会显示在这里。')); return; }
@@ -150,7 +171,7 @@
         event.preventDefault(); if (!supplier.value.trim()) { ui.toast('请输入供应商'); return; }
         var submit = form.querySelector('button'); submit.disabled = true;
         var response = await api.addInspection({supplier: supplier.value.trim(), result: resultSelect.value, remark: remark.value.trim(), status: 1});
-        submit.disabled = false; ui.toast(response.ok ? '检验已提交' : response.message); if (response.ok) render('quality');
+        submit.disabled = false; if (response.ok) { ui.toast('检验已提交'); } else { showError(response); } if (response.ok) render('quality');
       });
       formCard.append(form); container.append(formCard);
       var list = section('待检批次', '状态 0'); list.append(loading()); container.append(list);
@@ -175,7 +196,7 @@
       search.addEventListener('input', showInventory); showInventory();
       var borrow = section('工具借用', '非物料出库'); var form = node('form', 'form-grid two'); var toolId = input('number', '工具 ID'); var quantity = input('number', '数量'); quantity.min = '1';
       var submit = button('确认借用', 'button-primary button-large', function () {}); submit.type = 'submit'; submit.style.gridColumn = '1 / -1'; form.append(field('工具 ID', toolId), field('借用数量', quantity), submit);
-      form.addEventListener('submit', async function (event) { event.preventDefault(); if (!toolId.value || !quantity.value) { ui.toast('请填写工具 ID 和数量'); return; } submit.disabled = true; var result = await api.borrowTool({tool_id: Number(toolId.value), borrow_qty: Number(quantity.value)}); submit.disabled = false; ui.toast(result.ok ? '工具借用已登记' : result.message); if (result.ok) { toolId.value = ''; quantity.value = ''; } });
+      form.addEventListener('submit', async function (event) { event.preventDefault(); if (!toolId.value || !quantity.value) { ui.toast('请填写工具 ID 和数量'); return; } submit.disabled = true; var result = await api.borrowTool({tool_id: Number(toolId.value), borrow_qty: Number(quantity.value)}); submit.disabled = false; if (result.ok) { ui.toast('工具借用已登记'); } else { showError(result); } if (result.ok) { toolId.value = ''; quantity.value = ''; } });
       borrow.append(form); container.append(borrow);
     }
 

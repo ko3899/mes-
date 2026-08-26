@@ -30,3 +30,13 @@ def test_collector_core_normalizes_business_fields():
     for text in ('category', 'hint', 'details'):
         assert text in source
     assert 'result.category = payload.category' not in source  # 待实现透传
+
+
+def test_collector_pages_show_missing_master_card():
+    source = (ROOT / 'frontend/static/js/pages.js').read_text(encoding='utf-8')
+    assert 'showError' in source
+    assert "result.category === 'missing_master'" in source
+    assert 'readiness-warning' in source
+    css = (ROOT / 'frontend/static/css/collector.css').read_text(encoding='utf-8')
+    assert '.notice-block' in css
+    assert '.readiness-warning' in css

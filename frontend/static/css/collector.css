@@ -164,3 +164,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+.notice-block { margin: 12px 0; padding: 14px 16px; border: 1px solid #f2c4c9; border-left: 4px solid var(--danger); border-radius: 10px; background: #fdf3f4; }
+.notice-block strong { display: block; color: var(--danger); font-size: 14px; }
+.notice-block p { margin: 6px 0 4px; color: var(--ink); font-size: 13px; line-height: 1.6; }
+.notice-block span { color: var(--muted); font-size: 12px; }
+.readiness-warning { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin-bottom: 10px; border: 1px solid #f3d9a4; border-left: 4px solid var(--warning); border-radius: 8px; background: #fef8ec; }
+.readiness-warning strong { color: var(--warning); font-size: 12px; }
+.readiness-warning span { color: var(--muted); font-size: 12px; line-height: 1.5; }
