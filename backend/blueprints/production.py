@@ -17,6 +17,7 @@ from utils.helpers import (
 )
 from services.production_flow import (
     BusinessError,
+    WORKORDER,
     save_batch,
     save_plan,
     save_sales_order,
@@ -670,6 +671,77 @@ def collector_summary():
     }})
 
 
+def _workorder_readiness(db, workorder_id):
+    """只读预检：工单开工前缺哪些主数据，供采集端一线提示。"""
+    missing = []
+    row = db.execute('SELECT * FROM prod_workorder WHERE id=?', (workorder_id,)).fetchone()
+    if not row:
+        return {'ok': False, 'missing': [{
+            'item': '工单', 'detail': '工单不存在', 'action': '请联系管理员核实工单信息',
+        }]}
+    if not row['route_id'] or not row['workshop_id']:
+        missing.append({
+            'item': '车间/工艺路线', 'detail': '工单未配置车间或工艺路线',
+            'action': '请联系管理员在 生产管理→工单管理 中补充车间和工艺路线',
+        })
+    route = None
+    if row['route_id']:
+        route = db.execute(
+            '''SELECT * FROM base_process_route WHERE id=? AND product_id=? AND status=1
+               AND (workshop_id=? OR workshop_id IS NULL)''',
+            (row['route_id'], row['product_id'], row['workshop_id']),
+        ).fetchone()
+        if not route:
+            missing.append({
+                'item': '工艺路线', 'detail': '工艺路线与产品或车间不匹配或已停用',
+                'action': '请联系管理员在 基础数据→工艺路线 中核对',
+            })
+    if route:
+        steps = db.execute(
+            '''SELECT d.*, p.process_name, COALESCE(d.workshop_id, p.workshop_id) AS actual_workshop_id
+               FROM base_process_route_detail d
+               JOIN base_process p ON p.id=d.process_id
+               WHERE d.route_id=? AND p.status=1 ORDER BY d.step_no''',
+            (route['id'],),
+        ).fetchall()
+        if not steps:
+            missing.append({
+                'item': '工序', 'detail': '工艺路线没有可执行步骤（工序未录入）',
+                'action': '请联系管理员在 基础数据→工艺路线 中为该产品添加工序',
+            })
+        else:
+            for step in steps:
+                if not step['actual_workshop_id']:
+                    missing.append({
+                        'item': '车间', 'detail': '工序「%s」未分配车间' % step['process_name'],
+                        'action': '请联系管理员在 基础数据→工序管理 中分配车间',
+                    })
+                    break
+    bom_count = db.execute(
+        'SELECT COUNT(*) FROM base_bom WHERE product_id=?', (row['product_id'],),
+    ).fetchone()[0]
+    if not bom_count:
+        missing.append({
+            'item': 'BOM', 'detail': '产品没有BOM',
+            'action': '请联系管理员在 基础数据→物料清单 中维护该产品的BOM',
+        })
+    if row['status'] != WORKORDER['released']:
+        missing.append({
+            'item': '工单状态', 'detail': '工单尚未下达，任务不可用',
+            'action': '请联系管理员在 生产管理→工单管理 中下达工单',
+        })
+    else:
+        task_count = db.execute(
+            'SELECT COUNT(*) FROM prod_task WHERE workorder_id=?', (workorder_id,),
+        ).fetchone()[0]
+        if not task_count:
+            missing.append({
+                'item': '任务', 'detail': '任务未生成',
+                'action': '请联系管理员在 生产管理→任务管理 中执行「生成任务」',
+            })
+    return {'ok': not missing, 'missing': missing}
+
+
 def _collector_tasks_for_workorder(db, workorder_id, user_id):
     rows = db.execute(
         """SELECT t.*, w.order_no AS workorder_no, p.product_name,
@@ -705,10 +777,14 @@ def collector_barcode(code):
         (normalized,),
     ).fetchone()
     if workorder:
+        readiness = _workorder_readiness(db, workorder['id'])
+        tasks = _collector_tasks_for_workorder(db, workorder['id'], user_id)
+        for t in tasks:
+            t['readiness'] = readiness
         return jsonify({'code': 0, 'data': {
             'kind': 'workorder',
             'entity': dict(workorder),
-            'tasks': _collector_tasks_for_workorder(db, workorder['id'], user_id),
+            'tasks': tasks,
         }})
 
     task = db.execute(
@@ -722,10 +798,14 @@ def collector_barcode(code):
         (normalized, user_id),
     ).fetchone()
     if task:
+        readiness = _workorder_readiness(db, task['workorder_id'])
+        available = [dict(task)] if task['status'] < 3 else []
+        for t in available:
+            t['readiness'] = readiness
         return jsonify({'code': 0, 'data': {
             'kind': 'task',
             'entity': dict(task),
-            'tasks': [dict(task)] if task['status'] < 3 else [],
+            'tasks': available,
         }})
 
     product = db.execute(
@@ -739,8 +819,12 @@ def collector_barcode(code):
             (product['id'],),
         ).fetchall()
         tasks = []
+        cache = {}
         for row in rows:
-            tasks.extend(_collector_tasks_for_workorder(db, row['id'], user_id))
+            cache.setdefault(row['id'], _workorder_readiness(db, row['id']))
+            for task in _collector_tasks_for_workorder(db, row['id'], user_id):
+                task['readiness'] = cache[row['id']]
+                tasks.append(task)
         return jsonify({'code': 0, 'data': {
             'kind': 'product',
             'entity': dict(product),
