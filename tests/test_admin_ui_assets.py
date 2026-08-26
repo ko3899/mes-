@@ -23,3 +23,10 @@ def test_machine_report_page_displays_disposition_state():
     source = (ROOT / 'admin/static/js/pages/machine_iot.js').read_text(encoding='utf-8')
     assert '处置单' in source
     assert 'disposition_status' in source
+
+
+def test_collector_core_normalizes_business_fields():
+    source = (ROOT / 'frontend/static/js/core.js').read_text(encoding='utf-8')
+    for text in ('category', 'hint', 'details'):
+        assert text in source
+    assert 'result.category = payload.category' not in source  # 待实现透传

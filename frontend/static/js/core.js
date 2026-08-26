@@ -31,7 +31,11 @@
       return {ok: false, type: 'server', status: status, message: payload.message || '服务器暂时不可用'};
     }
     if (status >= 400 || payload.code && payload.code !== 0) {
-      return {ok: false, type: 'business', status: status || payload.code, message: payload.message || '操作未完成'};
+      var business = {ok: false, type: 'business', status: status || payload.code, message: payload.message || '操作未完成'};
+      if (payload.category !== undefined) business.category = payload.category;
+      if (payload.hint !== undefined) business.hint = payload.hint;
+      if (payload.details !== undefined) business.details = payload.details;
+      return business;
     }
     return {ok: true, type: 'success', status: status || 200, data: payload.data, message: payload.message || ''};
   }
