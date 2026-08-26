@@ -124,7 +124,13 @@ def create_app():
     @app.errorhandler(ProcurementBusinessError)
     def handle_business_error(e):
         status = getattr(e, 'status', 400)
-        return jsonify({'code': status, 'message': str(e)}), status
+        return jsonify({
+            'code': status,
+            'category': getattr(e, 'category', 'validation'),
+            'message': str(e),
+            'hint': getattr(e, 'hint', None),
+            'details': getattr(e, 'details', None),
+        }), status
 
     # 注册蓝图
     app.register_blueprint(auth_bp)

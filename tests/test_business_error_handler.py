@@ -62,3 +62,27 @@ def test_procurement_business_error_maps_to_409(client):
     body = r.get_json()
     assert body['code'] == 409
     assert '采购单状态' in body['message']
+
+
+def test_business_error_exposes_category_and_hint(client):
+    @client.application.route('/api/_test/biz-error/structured')
+    def _structured():
+        raise ProdBusinessError('工单产品没有BOM，不能下达', 400,
+                                details={'product_id': 7},
+                                category='missing_master',
+                                hint='请联系管理员在 基础数据→物料清单 中维护该产品的BOM')
+    r = client.get('/api/_test/biz-error/structured')
+    assert r.status_code == 400
+    body = r.get_json()
+    assert body['category'] == 'missing_master'
+    assert body['hint'] == '请联系管理员在 基础数据→物料清单 中维护该产品的BOM'
+    assert body['details'] == {'product_id': 7}
+    assert body['message'] == '工单产品没有BOM，不能下达'
+
+
+def test_business_error_defaults_to_validation(client):
+    r = client.get('/api/_test/biz-error/production')
+    body = r.get_json()
+    assert body['category'] == 'validation'
+    assert body['hint'] is None
+    assert body['details'] is None

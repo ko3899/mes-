@@ -18,10 +18,12 @@ PURCHASE = {
 
 
 class BusinessError(Exception):
-    def __init__(self, message, status=400, details=None):
+    def __init__(self, message, status=400, details=None, category='validation', hint=None):
         super().__init__(message)
         self.status = status
         self.details = details
+        self.category = category
+        self.hint = hint
 
 
 @contextmanager
