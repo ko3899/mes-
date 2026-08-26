@@ -86,3 +86,18 @@ def test_business_error_defaults_to_validation(client):
     assert body['category'] == 'validation'
     assert body['hint'] is None
     assert body['details'] is None
+
+
+def test_critical_messages_are_classified_missing_master():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    src = (root / 'backend/services/production_flow.py').read_text(encoding='utf-8')
+    for message in ('工单必须补全车间和工艺路线后才能下达',
+                    '工单工艺路线与产品或车间不匹配',
+                    '工艺路线没有可执行步骤',
+                    '路线步骤存在未分配车间的工序',
+                    '工单产品没有BOM，不能下达'):
+        assert f"category='missing_master'" in src.split(message, 1)[0].rsplit('BusinessError(', 1)[-1] or \
+               f"category='missing_master'" in src[src.find(message) - 200:src.find(message) + 200]
+    assert "category='state_conflict'" in src[src.find('工单尚未冻结工艺路线') - 200:src.find('工单尚未冻结工艺路线') + 200]
+    assert "category='quantity'" in src[src.find('库存不足') - 300:src.find('库存不足') + 200]

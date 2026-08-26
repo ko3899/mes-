@@ -112,7 +112,9 @@ def save_purchase_order(db, payload, user_id):
             (supplier_id,),
         ).fetchone()
         if supplier is None:
-            raise BusinessError('供应商不存在或未启用')
+            raise BusinessError('供应商不存在或未启用',
+                                category='missing_master',
+                                hint='请联系管理员在 基础数据→供应商管理 中启用该供应商')
 
         normalized_items = []
         for item in items:
@@ -127,7 +129,9 @@ def save_purchase_order(db, payload, user_id):
                 (product_id,),
             ).fetchone()
             if product is None:
-                raise BusinessError('采购明细物料不存在或未启用')
+                raise BusinessError('采购明细物料不存在或未启用',
+                                    category='missing_master',
+                                    hint='请联系管理员在 基础数据→产品定义 中启用该物料')
             price = _finite_number(
                 item.get('unit_price') or 0,
                 '采购单价必须为非负有限数值',

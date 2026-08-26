@@ -82,7 +82,9 @@ def save_sales_order(db, payload, user_id):
             (customer_id,),
         ).fetchone()
         if not row:
-            raise BusinessError('客户不存在或未启用')
+            raise BusinessError('客户不存在或未启用',
+                                category='missing_master',
+                                hint='请联系管理员在 基础数据→客户管理 中启用该客户')
         customer = row['customer_name']
     if not customer:
         raise BusinessError('客户不能为空')
@@ -148,7 +150,9 @@ def save_plan(db, payload, user_id):
             if not db.execute('SELECT 1 FROM base_product WHERE id=?', (item.get('product_id'),)).fetchone():
                 raise BusinessError('计划明细产品不存在')
             if not db.execute('SELECT 1 FROM base_workshop WHERE id=? AND status=1', (item.get('workshop_id'),)).fetchone():
-                raise BusinessError('计划明细车间不存在或未启用')
+                raise BusinessError('计划明细车间不存在或未启用',
+                                category='missing_master',
+                                hint='请联系管理员在 基础数据→车间设置 中启用该车间')
             sales_item_id = item.get('sales_order_item_id')
             if sales_order_id:
                 sales_item = db.execute(
@@ -260,14 +264,18 @@ def release_workorder(db, workorder_id, user_id, remark=''):
     if workorder['status'] != WORKORDER['draft']:
         raise BusinessError('只有草稿工单可以下达')
     if not workorder['route_id'] or not workorder['workshop_id']:
-        raise BusinessError('工单必须补全车间和工艺路线后才能下达')
+        raise BusinessError('工单必须补全车间和工艺路线后才能下达',
+                            category='missing_master',
+                            hint='请联系管理员在 生产管理→工单管理 中补充车间和工艺路线')
     route = db.execute(
         '''SELECT * FROM base_process_route WHERE id=? AND product_id=? AND status=1
            AND (workshop_id=? OR workshop_id IS NULL)''',
         (workorder['route_id'], workorder['product_id'], workorder['workshop_id']),
     ).fetchone()
     if not route:
-        raise BusinessError('工单工艺路线与产品或车间不匹配')
+        raise BusinessError('工单工艺路线与产品或车间不匹配',
+                            category='missing_master',
+                            hint='请联系管理员在 基础数据→工艺路线 中核对产品或车间')
     steps = db.execute(
         '''SELECT d.*,p.process_name,p.code AS process_code,
                   COALESCE(d.workshop_id,p.workshop_id) AS actual_workshop_id,
@@ -277,17 +285,23 @@ def release_workorder(db, workorder_id, user_id, remark=''):
         (route['id'],),
     ).fetchall()
     if not steps:
-        raise BusinessError('工艺路线没有可执行步骤')
+        raise BusinessError('工艺路线没有可执行步骤',
+                            category='missing_master',
+                            hint='请联系管理员在 基础数据→工艺路线 中为该产品添加工序')
     for step in steps:
         if not step['actual_workshop_id']:
-            raise BusinessError('路线步骤存在未分配车间的工序')
+            raise BusinessError('路线步骤存在未分配车间的工序',
+                                category='missing_master',
+                                hint='请联系管理员在 基础数据→工序管理 中为工序分配车间')
     bom = db.execute(
         '''SELECT b.*,p.product_name AS material_name,p.code AS material_code
            FROM base_bom b JOIN base_product p ON p.id=b.material_id
            WHERE b.product_id=? ORDER BY b.id''', (workorder['product_id'],)
     ).fetchall()
     if not bom:
-        raise BusinessError('工单产品没有BOM，不能下达')
+        raise BusinessError('工单产品没有BOM，不能下达',
+                            category='missing_master',
+                            hint='请联系管理员在 基础数据→物料清单 中维护该产品的BOM')
     with _atomic(db):
         snapshot_id = db.execute(
             '''INSERT INTO prod_workorder_route_snapshot
@@ -348,7 +362,9 @@ def generate_tasks(db, workorder_id, user_id):
            WHERE h.workorder_id=? ORDER BY s.step_no''', (workorder_id,)
     ).fetchall()
     if not steps:
-        raise BusinessError('工单尚未冻结工艺路线')
+        raise BusinessError('工单尚未冻结工艺路线',
+                            category='state_conflict',
+                            hint='请联系管理员在 生产管理→工单管理 中先下达工单')
     with _atomic(db):
         for step in steps:
             exists = db.execute('SELECT 1 FROM prod_task WHERE route_step_id=?', (step['id'],)).fetchone()
@@ -371,7 +387,9 @@ def generate_material_requirements(db, workorder_id, user_id):
         (workorder_id,),
     ).fetchall()
     if not snapshots:
-        raise BusinessError('工单尚未冻结BOM')
+        raise BusinessError('工单尚未冻结BOM',
+                            category='state_conflict',
+                            hint='请联系管理员在 生产管理→工单管理 中先下达工单')
     workorder = db.execute('SELECT production_batch_id,remark FROM prod_workorder WHERE id=?', (workorder_id,)).fetchone()
     with _atomic(db):
         for item in snapshots:
@@ -422,7 +440,8 @@ def issue_material(db, request_id, quantity, warehouse_id, location_id, batch_no
             raise BusinessError('库存不足', 409, {
                 'required_qty': quantity, 'available_qty': available,
                 'shortage_qty': quantity - available,
-            })
+            }, category='quantity',
+                hint='请联系仓库补充库存或调整发料数量')
         new_balance = available - quantity
         db.execute('UPDATE inv_balance SET quantity=?,updated_at=CURRENT_TIMESTAMP WHERE product_id=?',
                    (new_balance, request_row['product_id']))

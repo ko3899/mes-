@@ -90,19 +90,25 @@ def _require_warehouse(db, warehouse_id, area_id, location_id):
         'SELECT id FROM inv_warehouse WHERE id=? AND status=1', (warehouse_id,),
     ).fetchone()
     if warehouse is None:
-        raise BusinessError('仓库不存在或未启用')
+        raise BusinessError('仓库不存在或未启用',
+                            category='missing_master',
+                            hint='请联系管理员在 库存管理→仓库设置 中启用该仓库')
     area = db.execute(
         'SELECT id,warehouse_id FROM inv_area WHERE id=? AND status=1', (area_id,),
     ).fetchone()
     if area is None:
-        raise BusinessError('库区不存在或未启用')
+        raise BusinessError('库区不存在或未启用',
+                            category='missing_master',
+                            hint='请联系管理员在 库存管理→库区管理 中启用该库区')
     if area['warehouse_id'] != warehouse_id:
         raise BusinessError('库区不属于所选仓库')
     location = db.execute(
         'SELECT id,area_id FROM inv_location WHERE id=? AND status=1', (location_id,),
     ).fetchone()
     if location is None:
-        raise BusinessError('库位不存在或未启用')
+        raise BusinessError('库位不存在或未启用',
+                            category='missing_master',
+                            hint='请联系管理员在 库存管理→库位管理 中启用该库位')
     if location['area_id'] != area_id:
         raise BusinessError('库位不属于所选库区')
 
