@@ -42,10 +42,12 @@ def client(tmp_path, monkeypatch):
     return test_client
 
 
-def create_sales(client, quantity=100):
+def create_sales(client, quantity=100, order_no=None):
     ids = client.reference_ids
+    if order_no is None:
+        order_no = 'SO-FLOW-%s-%d' % (quantity, int(__import__('time').time() * 1000) % 100000)
     response = client.post('/api/prod/sales/save', json={
-        'customer_id': ids['customer'], 'delivery_date': '2026-08-30',
+        'order_no': order_no, 'customer_id': ids['customer'], 'delivery_date': '2026-08-30',
         'remark': '生产业务链测试',
         'items': [{'product_id': ids['product'], 'quantity': quantity, 'unit_price': 12.5}],
     })
@@ -84,6 +86,7 @@ def test_two_batches_may_split_but_not_exceed_plan_line(client):
     db.commit()
     db.close()
     response = client.post('/api/prod/plan/save', json={
+        'plan_no': 'PL-FLOW-SPLIT',
         'sales_order_id': sales_id, 'plan_type': '订单生产',
         'start_date': '2026-08-11', 'end_date': '2026-08-20',
         'remark': '生产业务链测试',
@@ -95,10 +98,12 @@ def test_two_batches_may_split_but_not_exceed_plan_line(client):
     plan_item = client.get(f'/api/prod/plan/{plan_id}').get_json()['data']['items'][0]['id']
     for quantity in (40, 60):
         assert client.post('/api/prod/batch/save', json={
+            'batch_no': 'PB-FLOW-%d' % quantity,
             'plan_item_id': plan_item, 'planned_qty': quantity,
             'remark': '生产业务链测试',
         }).status_code == 200
     rejected = client.post('/api/prod/batch/save', json={
+        'batch_no': 'PB-FLOW-REJ',
         'plan_item_id': plan_item, 'planned_qty': 1,
         'remark': '生产业务链测试',
     })
@@ -124,6 +129,7 @@ def test_plan_requires_confirmed_sales_and_cannot_exceed_sales_line(client):
     sales_id = create_sales(client, 10)
     ids = client.reference_ids
     payload = {
+        'plan_no': 'PL-FLOW-CONFIRM',
         'sales_order_id': sales_id, 'plan_type': '订单生产',
         'items': [{'sales_order_item_id': 1, 'product_id': ids['product'],
                    'planned_qty': 11, 'workshop_id': ids['workshop']}],
@@ -158,13 +164,15 @@ def test_workorders_cannot_exceed_batch_total(client):
     db.commit()
     db.close()
     plan = client.post('/api/prod/plan/save', json={
+        'plan_no': 'PL-FLOW-WO',
         'sales_order_id': sales_id, 'items': [{'sales_order_item_id': 1,
         'product_id': ids['product'], 'planned_qty': 10, 'workshop_id': ids['workshop']}],
     }).get_json()['data']['id']
     item = client.get(f'/api/prod/plan/{plan}').get_json()['data']['items'][0]['id']
-    batch = client.post('/api/prod/batch/save', json={'plan_item_id': item, 'planned_qty': 10}).get_json()['data']['id']
+    batch = client.post('/api/prod/batch/save', json={'batch_no': 'PB-FLOW-WO', 'plan_item_id': item, 'planned_qty': 10}).get_json()['data']['id']
     for qty in (6, 5):
         response = client.post('/api/prod/workorder/save', json={
+            'order_no': 'WO-FLOW-%d' % qty,
             'production_batch_id': batch, 'route_id': route, 'planned_qty': qty,
         })
         if qty == 5:
