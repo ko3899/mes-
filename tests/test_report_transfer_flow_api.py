@@ -199,6 +199,7 @@ def test_report_creator_cannot_delete_another_users_report(report_client):
 
 def test_legacy_draft_update_rejects_relationship_and_quantity_fields(report_client):
     sales_id = report_client.post('/api/prod/sales/save', json={
+        'order_no': 'SO-LEGACY-DRAFT',
         'customer': '草稿订单', 'items': [{'product_id': 1, 'quantity': 2}],
     }).get_json()['data']['id']
     response = report_client.post('/api/prod/sales/update', json={
