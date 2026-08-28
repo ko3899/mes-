@@ -190,7 +190,8 @@ function woAdd() {
             opts += '<option value="' + MESUI.escapeHtml(batch.id) + '">' + MESUI.escapeHtml(batch.batch_no + ' / ' + batch.product_name + ' / ' + batch.planned_qty) + '</option>';
         });
         document.getElementById('mTitle').textContent = '新增工单';
-        document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>生产批次<span style="color:red">*</span></label><select id="f_batch">' + opts + '</select></div>'
+        document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>工单编号<span style="color:red">*</span></label><input id="f_wo_no" placeholder="如 P20260801-001（必填，全局唯一）"></div></div>'
+            + '<div class="form-row"><div class="form-item"><label>生产批次<span style="color:red">*</span></label><select id="f_batch">' + opts + '</select></div>'
             + '<div class="form-item"><label>计划数量<span style="color:red">*</span></label><input id="f_qty" type="number"></div></div>'
             + '<div class="form-row"><div class="form-item"><label>产品（自动带入）</label><input id="f_product_name" readonly></div><div class="form-item"><label>车间（自动带入）</label><input id="f_workshop_name" readonly></div></div>'
             + '<div class="form-row"><div class="form-item"><label>工艺路线<span style="color:red">*</span></label><select id="f_route"><option value="">先选批次</option></select></div>'
@@ -214,11 +215,13 @@ function woAdd() {
         };
         modalSaveHandler = function() {
             if(!selectedOptions) { alert('请选择生产批次'); return; }
-            var d = {production_batch_id:selectedOptions.production_batch_id, plan_item_id:selectedOptions.plan_item_id,
+            var orderNo = (document.getElementById('f_wo_no').value || '').trim();
+            var d = {order_no:orderNo, production_batch_id:selectedOptions.production_batch_id, plan_item_id:selectedOptions.plan_item_id,
                 product_id:selectedOptions.product_id, workshop_id:selectedOptions.workshop_id,
                 route_id:document.getElementById('f_route').value, planned_qty:document.getElementById('f_qty').value,
                 priority:document.getElementById('f_pri').value, start_date:document.getElementById('f_start').value,
                 end_date:document.getElementById('f_end').value, remark:document.getElementById('f_remark').value};
+            if(!orderNo) { alert('请填写工单编号（手工编号，全局唯一）'); return; }
             if(!d.route_id || Number(d.planned_qty) <= 0) { alert('请选择工艺路线并填写有效数量'); return; }
             api('/api/prod/workorder/save', {method:'POST', body:d}).then(function(r2) {
                 if(r2 && r2.code === 0) { closeModal(); woLoad(); } else alert(r2 ? r2.message : '保存失败');

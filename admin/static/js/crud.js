@@ -62,6 +62,7 @@ function renderCrud(el, path, cfg) {
         + MESUI.escapeHtml(cfg.t) + '</span>'
         + '<div class="toolbar-actions">'
         + actionButtons + '</div></div>'
+        + (cfg.note ? '<div class="page-note">' + MESUI.escapeHtml(cfg.note) + '</div>' : '')
         + '<div class="toolbar"><input id="kw" placeholder="搜索...">'
         + '<button class="btn btn-blue btn-sm" id="searchBtn">搜索</button>'
         + '<button class="btn btn-gray btn-sm" id="resetBtn">重置</button>'

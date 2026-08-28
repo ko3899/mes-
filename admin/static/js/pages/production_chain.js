@@ -74,7 +74,7 @@ function salesOpenEditor() {
         salesProducts = chainList(responses[1]);
         salesLineItems = [{product_id:'', quantity:1, unit_price:0, remark:''}];
         document.getElementById('mTitle').textContent = '新增销售订单（订单头 + 产品明细）';
-        document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>客户 *</label><select id="salesCustomer">'
+        document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>订单编号<span style="color:red">*</span></label><input id="salesOrderNo" placeholder="如 P20260801-001（必填，全局唯一）"></div><div class="form-item"><label>客户 *</label><select id="salesCustomer">'
             + routeOptions(customers, 'id', 'customer_name', '') + '</select></div><div class="form-item"><label>交货日期 *</label><input id="salesDelivery" type="date"></div></div>'
             + '<div class="form-row"><div class="form-item"><label>联系人</label><input id="salesContact"></div><div class="form-item"><label>电话</label><input id="salesPhone"></div></div>'
             + '<div class="form-row"><div class="form-item"><label>备注</label><input id="salesRemark" value="生产业务链测试"></div></div>'
@@ -117,10 +117,12 @@ function salesRenderLines() {
 }
 
 function salesSave() {
-    var payload = {customer_id:document.getElementById('salesCustomer').value,
+    var orderNo = (document.getElementById('salesOrderNo').value || '').trim();
+    var payload = {order_no:orderNo, customer_id:document.getElementById('salesCustomer').value,
         delivery_date:document.getElementById('salesDelivery').value,
         contact:document.getElementById('salesContact').value, phone:document.getElementById('salesPhone').value,
         remark:document.getElementById('salesRemark').value, items:salesLineItems};
+    if(!orderNo) { alert('请填写订单编号（手工编号，全局唯一）'); return; }
     if(!payload.customer_id || !payload.delivery_date || !payload.items.length
         || payload.items.some(function(item) { return !item.product_id || Number(item.quantity) <= 0; })) {
         alert('请补全客户、交期和有效的产品明细'); return;
@@ -161,7 +163,8 @@ function planOpenEditor() {
         planWorkshops = chainList(responses[1]);
         planLineItems = [];
         document.getElementById('mTitle').textContent = '新增生产计划（从销售订单带入明细）';
-        document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>销售订单 *</label><select id="planSales">'
+        document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>计划编号<span style="color:red">*</span></label><input id="planNo" placeholder="如 P20260801-001（必填，全局唯一）"></div></div>'
+            + '<div class="form-row"><div class="form-item"><label>销售订单 *</label><select id="planSales">'
             + routeOptions(sales, 'id', 'order_no', '') + '</select></div><div class="form-item"><label>计划类型</label><select id="planType"><option>订单生产</option><option>备货生产</option></select></div></div>'
             + '<div class="form-row"><div class="form-item"><label>开始日期 *</label><input id="planStart" type="date"></div><div class="form-item"><label>结束日期 *</label><input id="planEnd" type="date"></div></div>'
             + '<div class="form-row"><div class="form-item"><label>备注</label><input id="planRemark" value="生产业务链测试"></div></div>'
@@ -199,10 +202,12 @@ function planRenderLines() {
 }
 
 function planSave() {
-    var payload = {sales_order_id:document.getElementById('planSales').value,
+    var planNo = (document.getElementById('planNo').value || '').trim();
+    var payload = {plan_no:planNo, sales_order_id:document.getElementById('planSales').value,
         plan_type:document.getElementById('planType').value, start_date:document.getElementById('planStart').value,
         end_date:document.getElementById('planEnd').value, remark:document.getElementById('planRemark').value,
         items:planLineItems};
+    if(!planNo) { alert('请填写计划编号（手工编号，全局唯一）'); return; }
     if(!payload.sales_order_id || !payload.start_date || !payload.end_date || !payload.items.length
         || payload.items.some(function(item) { return !item.workshop_id || Number(item.planned_qty) <= 0 || Number(item.planned_qty) > Number(item.remaining_qty); })) {
         alert('请补全销售订单、日期、计划数量和生产车间'); return;
@@ -237,7 +242,8 @@ function batchOpenEditor() {
     api('/api/prod/plan/list?size=1000').then(function(response) {
         var plans = chainList(response);
         document.getElementById('mTitle').textContent = '拆分生产批次';
-        document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>生产计划 *</label><select id="batchPlan">'
+        document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>批次编号<span style="color:red">*</span></label><input id="batchNo" placeholder="如 P20260801-001（必填，全局唯一）"></div></div>'
+            + '<div class="form-row"><div class="form-item"><label>生产计划 *</label><select id="batchPlan">'
             + routeOptions(plans, 'id', 'plan_no', '') + '</select></div><div class="form-item"><label>计划明细 *</label><select id="batchPlanItem"><option value="">先选计划</option></select></div></div>'
             + '<div class="form-row"><div class="form-item"><label>批次数量 *</label><input id="batchQty" type="number" min="0.000001"></div><div class="form-item"><label>备注</label><input id="batchRemark" value="生产业务链测试"></div></div>';
         document.getElementById('batchPlan').onchange = function() {
@@ -251,8 +257,10 @@ function batchOpenEditor() {
             });
         };
         modalSaveHandler = function() {
-            var payload = {plan_item_id:document.getElementById('batchPlanItem').value,
+            var batchNo = (document.getElementById('batchNo').value || '').trim();
+            var payload = {batch_no:batchNo, plan_item_id:document.getElementById('batchPlanItem').value,
                 planned_qty:document.getElementById('batchQty').value, remark:document.getElementById('batchRemark').value};
+            if(!batchNo) { alert('请填写批次编号（手工编号，全局唯一）'); return; }
             if(!payload.plan_item_id || Number(payload.planned_qty) <= 0) { alert('请选择计划明细并填写批次数量'); return; }
             api('/api/prod/batch/save', {method:'POST', body:payload}).then(function(result) {
                 if(result && result.code === 0) { closeModal(); productionBatchLoad(); }
