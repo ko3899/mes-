@@ -410,11 +410,28 @@ def crud_update(table, data):
 
 
 def crud_delete(table, id):
-    """通用删除"""
+    """通用删除（带引用检查与友好提示）"""
     if id in (None, ''):
         return {'code': 400, 'message': '缺少id'}
     db = get_db()
     try:
+        guards = _REFERENCE_GUARDS.get(table)
+        if guards:
+            refs = []
+            for ref_table, ref_col, label in guards:
+                try:
+                    cnt = db.execute(
+                        f'SELECT COUNT(*) FROM {ref_table} WHERE {ref_col}=?', (id,)
+                    ).fetchone()
+                except Exception:
+                    continue
+                n = int(cnt[0]) if cnt else 0
+                if n:
+                    refs.append('%s %d 条' % (label, n))
+            if refs:
+                db.rollback()
+                return {'code': 400, 'message': '该%s已被引用（%s），无法删除。请先解除引用，或将记录状态改为禁用' % (
+                    _TABLE_CN.get(table, '记录'), '、'.join(refs))}
         cursor = db.execute(f"DELETE FROM {table} WHERE id=?", (id,))
         if cursor.rowcount == 0:
             db.rollback()
@@ -423,6 +440,52 @@ def crud_delete(table, id):
         return {'code': 0, 'message': '删除成功'}
     except Exception as e:
         return {'code': 500, 'message': '删除失败，请检查数据'}
+
+
+# 通用删除引用检查映射：表 -> [(引用表, 引用列, 业务名称)]
+_REFERENCE_GUARDS = {
+    'base_workshop': [
+        ('base_process', 'workshop_id', '工序'),
+        ('base_process_route', 'workshop_id', '工艺路线'),
+        ('prod_batch', 'workshop_id', '生产批次'),
+        ('prod_workorder', 'workshop_id', '工单'),
+        ('base_workstation', 'workshop_id', '工位'),
+    ],
+    'base_process': [
+        ('base_process_route_detail', 'process_id', '工艺路线步骤'),
+        ('base_workstation', 'process_id', '工位'),
+        ('prod_workorder_route_step', 'process_id', '冻结路线步骤'),
+    ],
+    'base_product': [
+        ('base_bom', 'product_id', 'BOM(作为成品)'),
+        ('base_bom', 'material_id', 'BOM(作为物料)'),
+        ('prod_sales_order_item', 'product_id', '销售订单明细'),
+        ('prod_workorder', 'product_id', '工单'),
+        ('inv_balance', 'product_id', '库存余额'),
+    ],
+    'base_customer': [
+        ('prod_sales_order', 'customer_id', '销售订单'),
+    ],
+    'base_supplier': [
+        ('scm_purchase_order', 'supplier_id', '采购订单'),
+    ],
+    'base_process_route': [
+        ('prod_workorder', 'route_id', '工单'),
+    ],
+    'base_defect': [
+        ('prod_report', 'defect_id', '报工记录'),
+    ],
+}
+
+_TABLE_CN = {
+    'base_workshop': '车间',
+    'base_process': '工序',
+    'base_product': '产品',
+    'base_customer': '客户',
+    'base_supplier': '供应商',
+    'base_process_route': '工艺路线',
+    'base_defect': '不良品项',
+}
 
 
 def sanitize_filename(filename):
