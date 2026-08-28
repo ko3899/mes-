@@ -71,6 +71,7 @@ def flow_client(tmp_path, monkeypatch):
 def save_workorder(client, route_id=None):
     ids = client.ids
     return client.post('/api/prod/workorder/save', json={
+        'order_no': 'WO-FLOW-TEST',
         'production_batch_id': ids['batch'], 'product_id': ids['product'],
         'workshop_id': ids['workshop'], 'route_id': route_id or ids['route'],
         'planned_qty': 50, 'priority': 3, 'start_date': '2026-08-11',

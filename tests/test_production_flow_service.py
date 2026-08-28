@@ -96,6 +96,7 @@ def test_sales_order_rolls_back_header_when_a_line_is_invalid(db):
     db.commit()
     with pytest.raises(BusinessError, match='产品明细数量必须大于0'):
         save_sales_order(db, {
+            'order_no': 'SO-ROLLBACK-TEST',
             'customer': '测试客户',
             'delivery_date': '2026-08-20',
             'remark': '生产业务链测试',
@@ -107,11 +108,13 @@ def test_sales_order_rolls_back_header_when_a_line_is_invalid(db):
 def test_batch_total_cannot_exceed_plan_line_remaining_quantity(db):
     ids = seed_flow(db)
     save_batch(db, {
+        'batch_no': 'PB-EXCEED-1',
         'plan_item_id': ids['plan_item_id'], 'planned_qty': 80,
         'remark': '生产业务链测试',
     }, 1)
     with pytest.raises(BusinessError, match='超过计划明细剩余数量'):
         save_batch(db, {
+            'batch_no': 'PB-EXCEED-2',
             'plan_item_id': ids['plan_item_id'], 'planned_qty': 21,
             'remark': '生产业务链测试',
         }, 1)

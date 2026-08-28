@@ -61,6 +61,16 @@ def _positive(value, message):
     return number
 
 
+def _required_no(db, table, column, value, label):
+    """业务编号（项目号）必填 + 全局唯一校验。手工录入，不再自动生成。"""
+    value = (value or '').strip()
+    if not value:
+        raise BusinessError('请输入%s（手工编号，全局唯一，便于追溯联动）' % label)
+    if db.execute('SELECT 1 FROM %s WHERE %s=?' % (table, column), (value,)).fetchone():
+        raise BusinessError('%s「%s」已存在，请使用其他编号' % (label, value))
+    return value
+
+
 def _log_status(db, entity_type, entity_id, old, new, user_id, action='', remark=''):
     db.execute(
         '''INSERT INTO sys_business_status_log
@@ -71,6 +81,7 @@ def _log_status(db, entity_type, entity_id, old, new, user_id, action='', remark
 
 
 def save_sales_order(db, payload, user_id):
+    order_no = _required_no(db, 'prod_sales_order', 'order_no', payload.get('order_no'), '订单编号')
     items = payload.get('items') or []
     if not items:
         raise BusinessError('销售订单至少需要一条产品明细')
@@ -89,7 +100,6 @@ def save_sales_order(db, payload, user_id):
     if not customer:
         raise BusinessError('客户不能为空')
     with _atomic(db):
-        order_no = payload.get('order_no') or _number('SO')
         cursor = db.execute(
             '''INSERT INTO prod_sales_order
                (order_no,customer_id,customer,contact,phone,total_amount,delivery_date,status,remark,created_by)
@@ -120,6 +130,7 @@ def save_sales_order(db, payload, user_id):
 
 
 def save_plan(db, payload, user_id):
+    plan_no = _required_no(db, 'prod_plan', 'plan_no', payload.get('plan_no'), '计划编号')
     items = payload.get('items') or []
     if not items:
         raise BusinessError('生产计划至少需要一条明细')
@@ -137,7 +148,6 @@ def save_plan(db, payload, user_id):
                 raise BusinessError('销售订单不存在')
             if sales_order['status'] != SALES['confirmed']:
                 raise BusinessError('只有已确认的销售订单可编制生产计划')
-        plan_no = payload.get('plan_no') or _number('PL')
         plan_id = db.execute(
             '''INSERT INTO prod_plan
                (plan_no,sales_order_id,plan_type,start_date,end_date,status,remark,created_by)
@@ -182,6 +192,7 @@ def save_plan(db, payload, user_id):
 
 
 def save_batch(db, payload, user_id):
+    batch_no = _required_no(db, 'prod_batch', 'batch_no', payload.get('batch_no'), '批次编号')
     quantity = _positive(payload.get('planned_qty'), '生产批次数量必须大于0')
     plan_item = db.execute(
         '''SELECT i.*,p.sales_order_id,p.status AS plan_status FROM prod_plan_item i
@@ -199,7 +210,6 @@ def save_batch(db, payload, user_id):
         ).fetchone()[0]
         if used + quantity > float(plan_item['planned_qty']):
             raise BusinessError('生产批次数量超过计划明细剩余数量')
-        batch_no = payload.get('batch_no') or _number('PB')
         batch_id = db.execute(
             '''INSERT INTO prod_batch
                (batch_no,plan_id,plan_item_id,sales_order_id,product_id,workshop_id,
@@ -213,6 +223,7 @@ def save_batch(db, payload, user_id):
 
 
 def save_workorder(db, payload, user_id):
+    order_no = _required_no(db, 'prod_workorder', 'order_no', payload.get('order_no'), '工单编号')
     quantity = _positive(payload.get('planned_qty'), '工单计划数量必须大于0')
     product_id, workshop_id = payload.get('product_id'), payload.get('workshop_id')
     batch_id = payload.get('production_batch_id')
@@ -239,7 +250,6 @@ def save_workorder(db, payload, user_id):
     if not route:
         raise BusinessError('工艺路线与产品或车间不匹配')
     with _atomic(db):
-        order_no = payload.get('order_no') or _number('WO')
         workorder_id = db.execute(
             '''INSERT INTO prod_workorder
                (order_no,plan_id,plan_item_id,sales_order_id,production_batch_id,
