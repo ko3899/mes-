@@ -345,9 +345,98 @@
         });
     }
 
+    function exportTable(table) {
+        if(typeof window === 'undefined' || !window.open) return;
+        window.open('/api/export/' + table, '_blank');
+    }
+
+    // 独立于 crud.js doImport 的导入弹窗：不依赖全局 curDataTable，直接按传入表名导入。
+    // 上传 Excel/CSV → POST /api/import/<table> → 展示结果 → 成功后重渲染当前页。
+    function importTable(table) {
+        if(typeof document === 'undefined' || !document.getElementById) return;
+        var titleEl = document.getElementById('mTitle');
+        var bodyEl = document.getElementById('mBody');
+        if(!titleEl || !bodyEl) return;
+        var importToken = typeof crudRenderToken !== 'undefined' ? crudRenderToken : 0;
+        function importPageIsCurrent() {
+            return typeof crudRenderToken === 'undefined' || importToken === crudRenderToken;
+        }
+        titleEl.textContent = '导入数据';
+        bodyEl.innerHTML =
+            '<div style="margin-bottom:14px">'
+            + '<p style="color:#666;margin-bottom:10px">请上传Excel或CSV文件，第一行为表头</p>'
+            + '<a href="/api/template/' + table + '" target="_blank" style="color:#1890ff">下载导入模板</a>'
+            + '</div>'
+            + '<div class="form-item"><label>选择文件</label>'
+            + '<input type="file" id="importFile" accept=".xlsx,.xls,.csv" style="height:auto;padding:8px;border:1px dashed #ddd;border-radius:4px;cursor:pointer"></div>'
+            + '<div id="importPreview" style="margin-top:12px"></div>'
+            + '<div id="importResult" style="margin-top:12px;color:#666;font-size:13px"></div>';
+        var fileInput = document.getElementById('importFile');
+        if(fileInput) {
+            fileInput.onchange = function() {
+                var file = this.files && this.files[0];
+                if(!file) return;
+                var preview = document.getElementById('importPreview');
+                if(preview) preview.innerHTML = '<div style="background:#f0f5ff;padding:12px;border-radius:6px;margin-bottom:12px">'
+                    + '<b>文件：</b>' + escapeHtml(file.name) + ' ('
+                    + (file.size / 1024).toFixed(1) + 'KB)</div>';
+            };
+        }
+        if(typeof modalSaveHandler !== 'undefined') {
+            modalSaveHandler = function() {
+                if(!importPageIsCurrent()) { alert('页面已切换，请重新操作'); return; }
+                var input = document.getElementById('importFile');
+                if(!input || !input.files || !input.files.length) { alert('请选择文件'); return; }
+                var file = input.files[0];
+                var formData = new FormData();
+                formData.append('file', file);
+                var resultEl = document.getElementById('importResult');
+                if(resultEl) resultEl.innerHTML = '<div class="loading"></div> 导入中...';
+                fetch('/api/import/' + table, {method: 'POST', body: formData}).then(function(r) {
+                    return r.json();
+                }).then(function(r) {
+                    if(r.code === 0) {
+                        if(typeof clearApiCache === 'function') clearApiCache();
+                        if(!importPageIsCurrent()) return;
+                        var resultHtml = '<div style="color:#52c41a">'
+                            + escapeHtml(r.message) + '</div>';
+                        if(r.data && r.data.errors && r.data.errors.length) {
+                            resultHtml += '<div style="color:#f5222d;margin-top:8px"><b>错误信息：</b></div>';
+                            resultHtml += '<div style="background:#fff2f0;padding:8px;border-radius:4px;margin-top:4px">';
+                            r.data.errors.forEach(function(err) {
+                                resultHtml += '<div style="color:#666;font-size:12px;padding:2px 0">'
+                                    + escapeHtml(err) + '</div>';
+                            });
+                            resultHtml += '</div>';
+                        }
+                        if(resultEl) resultEl.innerHTML = resultHtml;
+                        setTimeout(function() {
+                            if(!importPageIsCurrent()) return;
+                            if(typeof closeModal === 'function') closeModal();
+                            if(typeof curPage !== 'undefined' && curPage && typeof renderPage === 'function') {
+                                renderPage(curPage);
+                            }
+                        }, 3000);
+                    } else {
+                        if(!importPageIsCurrent()) return;
+                        if(resultEl) resultEl.innerHTML = '<div style="color:#f5222d">'
+                            + escapeHtml(r.message || '导入失败') + '</div>';
+                    }
+                }).catch(function() {
+                    if(!importPageIsCurrent()) return;
+                    if(resultEl) resultEl.innerHTML = '<div style="color:#f5222d">网络错误</div>';
+                });
+            };
+        }
+        var modal = document.getElementById('modal');
+        if(modal) modal.classList.add('show');
+    }
+
     return {
         escapeHtml: escapeHtml,
         menuPage: menuPage,
+        exportTable: exportTable,
+        importTable: importTable,
         statusHtml: statusHtml,
         errorMessage: errorMessage,
         sortRows: sortRows,

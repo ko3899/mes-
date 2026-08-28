@@ -407,6 +407,38 @@ function doLogout(skipServerLogout) {
     setAuthenticatedView(false);
 }
 
+// special 自定义页面 → 后端表名（用于导出/导入）；未映射的页面只显示刷新
+var PAGE_TABLE_KEY = {
+    'prod/sales': 'prod_sales_order',
+    'prod/plan': 'prod_plan',
+    'prod/batch': 'prod_batch',
+    'prod/workorder': 'prod_workorder',
+    'prod/task': 'prod_task',
+    'prod/report': 'prod_report',
+    'base/process': 'base_process',
+    'base/bom': 'base_bom',
+    'base/route': 'base_process_route',
+    'base/supplier': 'base_supplier',
+    'base/customer': 'base_customer',
+    'base/workshop': 'base_workshop',
+    'warehouse/list': 'warehouse'
+};
+
+function injectSpecialToolbar(el, key) {
+    if(!el || !el.insertAdjacentHTML) return;
+    var table = PAGE_TABLE_KEY[key];
+    var buttons = '<button class="btn btn-gray" onclick="renderPage(curPage)">刷新</button>';
+    if(table) {
+        buttons += '<button class="btn btn-green" onclick="MESUI.exportTable(\'' + table + '\')">导出</button>'
+            + '<button class="btn btn-orange" onclick="MESUI.importTable(\'' + table + '\')">导入</button>';
+    }
+    // 各 special 渲染函数会整体重写 el.innerHTML，工具条必须在渲染完成后插入容器顶部，
+    // 否则会被覆盖；点“刷新”会整体重渲染，工具条随之重新生成。
+    el.insertAdjacentHTML('afterbegin',
+        '<div class="card special-toolbar"><div class="toolbar-actions">'
+        + buttons + '</div></div>');
+}
+
 function renderPage(key) {
     if(typeof crudRenderToken !== 'undefined') crudRenderToken += 1;
     var el = document.getElementById('pageContent');
@@ -421,7 +453,7 @@ function renderPage(key) {
     var configs = {
         'base/workshop': {t:'车间设置', f:[{k:'workshop_name',l:'车间名称',r:1},{k:'code',l:'编码',r:1},{k:'description',l:'描述'},{k:'status',l:'状态',s:[{v:1,t:'启用'},{v:0,t:'禁用'}]}]},
         'base/process': {t:'工序管理', f:[{k:'process_name',l:'工序名称',r:1},{k:'code',l:'编码',r:1},{k:'workshop_id',l:'车间',type:'select',api:'/api/base/workshop/list?size=1000',vk:'id',tk:'workshop_name'},{k:'standard_time',l:'标准工时(分钟)',type:'number'},{k:'description',l:'描述'},{k:'status',l:'状态',s:[{v:1,t:'启用'},{v:0,t:'禁用'}]}]},
-        'base/product': {t:'产品定义', f:[{k:'product_name',l:'产品名称',r:1},{k:'code',l:'编码',r:1},{k:'specification',l:'规格型号'},{k:'unit',l:'单位'},{k:'product_type',l:'类型',s:[{v:'成品',t:'成品'},{v:'半成品',t:'半成品'},{v:'原材料',t:'原材料'}]},{k:'description',l:'描述'},{k:'status',l:'状态',s:[{v:1,t:'启用'},{v:0,t:'禁用'}]}]},
+        'base/product': {t:'产品定义', f:[{k:'product_name',l:'产品名称',r:1},{k:'code',l:'编码',r:1},{k:'specification',l:'规格型号'},{k:'unit',l:'单位'},{k:'product_type',l:'类型',s:[{v:'成品',t:'成品'},{v:'半成品',t:'半成品'},{v:'原材料',t:'原材料'}]},{k:'description',l:'描述'},{k:'status',l:'状态',s:[{v:1,t:'启用'},{v:0,t:'禁用'}]}], note:'产品定义＝产品料号档案（主数据）。所有业务（BOM、销售订单、工单、报工）引用的"产品"都来自这里；新项目导入第一步就要在此建档。'},
         'base/defect': {t:'不良品项', f:[{k:'defect_name',l:'缺陷名称',r:1},{k:'code',l:'编码',r:1},{k:'defect_type',l:'类型',s:[{v:'外观',t:'外观'},{v:'尺寸',t:'尺寸'},{v:'功能',t:'功能'},{v:'其他',t:'其他'}]},{k:'description',l:'描述'},{k:'status',l:'状态',s:[{v:1,t:'启用'},{v:0,t:'禁用'}]}]},
         'base/unit': {t:'单位管理', f:[{k:'unit_name',l:'单位名称',r:1},{k:'unit_symbol',l:'符号',r:1},{k:'status',l:'状态',s:[{v:1,t:'启用'},{v:0,t:'禁用'}]}]},
         'qm/incoming': {t:'来料检验', f:[{k:'supplier',l:'供应商',r:1},{k:'result',l:'结果',s:[{v:'合格',t:'合格'},{v:'不合格',t:'不合格'}]},{k:'remark',l:'备注'},{k:'status',l:'状态',s:[{v:0,t:'待检'},{v:1,t:'已检'}]}]},
@@ -544,6 +576,7 @@ function renderPage(key) {
     try {
         if(special[key]) {
             special[key](el);
+            injectSpecialToolbar(el, key);
             if(typeof MESUI !== 'undefined' && MESUI.enableTableSorting) MESUI.enableTableSorting(el);
             return;
         }
