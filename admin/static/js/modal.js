@@ -108,6 +108,7 @@ function openModalSync(title, fields, data) {
 }
 
 function closeModal() {
-    document.getElementById('modal').classList.remove('show');
+    var modal = document.getElementById('modal');
+    if(modal) modal.classList.remove('show', 'modal-lg');
     modalSaveHandler = null;
 }

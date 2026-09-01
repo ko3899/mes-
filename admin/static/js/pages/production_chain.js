@@ -323,6 +323,8 @@ function routeOpenEditor(route) {
         });
         if(!routeStepRows.length) routeStepRows.push({workshop_id:route ? route.workshop_id : '', process_id:'', standard_time:'', is_inspection_point:0, description:''});
         document.getElementById('mTitle').textContent = route ? '编辑工艺路线' : '新增工艺路线';
+        var modalEl = document.getElementById('modal');
+        if(modalEl) modalEl.classList.add('modal-lg');
         document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>路线名称 *</label>'
             + '<input id="routeName" value="' + chainEscape(route ? route.route_name : '') + '"></div>'
             + '<div class="form-item"><label>适用产品 *</label><select id="routeProduct">'
@@ -336,7 +338,7 @@ function routeOpenEditor(route) {
             + '<div class="form-item"><label>说明</label><input id="routeDescription" value="'
             + chainEscape(route ? route.description : '') + '"></div></div>'
             + '<div class="card-title"><span>路线步骤</span><button type="button" class="btn btn-blue btn-sm" id="routeStepAdd">+ 添加步骤</button></div>'
-            + '<div class="table-wrap"><table><thead><tr><th>步骤</th><th>执行车间</th><th>工序</th><th>标准工时</th><th>检验点</th><th>说明</th><th>操作</th></tr></thead>'
+            + '<div class="table-wrap route-steps"><table><thead><tr><th>步骤</th><th>执行车间</th><th>工序</th><th>标准工时</th><th>检验点</th><th>说明</th><th>操作</th></tr></thead>'
             + '<tbody id="routeStepBody"></tbody></table></div>';
         document.getElementById('routeStepAdd').onclick = function() {
             routeStepRows.push({workshop_id:document.getElementById('routeWorkshop').value, process_id:'', standard_time:'', is_inspection_point:0, description:''});
