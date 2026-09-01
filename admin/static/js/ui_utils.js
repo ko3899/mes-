@@ -432,6 +432,31 @@
         if(modal) modal.classList.add('show');
     }
 
+    function showBizError(result) {
+        // 管理端报错增强：带 hint 的业务错误以提示卡呈现（message 仍由调用方正常显示，不重复）
+        if(!result || !result.hint) return false;
+        var isMissing = result.category === 'missing_master';
+        var title = isMissing ? '无法操作：缺少数据' : '操作提示';
+        var borderColor = isMissing ? '#e11d48' : '#d97706';
+        var bgColor = isMissing ? '#fff1f2' : '#fffbeb';
+        var titleColor = isMissing ? '#be123c' : '#92400e';
+        var bodyHtml = '<div class="biz-hint" style="border-left:4px solid ' + borderColor
+            + ';background:' + bgColor + ';padding:14px 16px;border-radius:8px;line-height:1.7">'
+            + '<div style="font-weight:700;color:' + titleColor + '">'
+            + escapeHtml(result.message || '操作未完成') + '</div>'
+            + '<div style="margin-top:8px;color:#334155;font-size:13px">处理建议：'
+            + escapeHtml(result.hint) + '</div></div>';
+        var modal = document.getElementById('modal');
+        var titleEl = document.getElementById('mTitle');
+        var bodyEl = document.getElementById('mBody');
+        if(!modal || !titleEl || !bodyEl) { alert('提示：' + result.hint); return true; }
+        titleEl.textContent = title;
+        bodyEl.innerHTML = bodyHtml;
+        if(typeof modalSaveHandler !== 'undefined') modalSaveHandler = function() { closeModal(); };
+        modal.classList.add('show');
+        return true;
+    }
+
     return {
         escapeHtml: escapeHtml,
         menuPage: menuPage,
@@ -442,6 +467,7 @@
         sortRows: sortRows,
         nextSortState: nextSortState,
         sortHeaderHtml: sortHeaderHtml,
+        showBizError: showBizError,
         enableTableSorting: enableTableSorting,
         manualOrderRegistry: manualOrderRegistry,
         canAdjustManualOrder: canAdjustManualOrder,

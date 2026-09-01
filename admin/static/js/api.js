@@ -44,6 +44,11 @@ function api(url, opts) {
             }
             if(response.status !== 401 && data.code === 401 && !opts.skipAuthRedirect && typeof doLogout === 'function') doLogout(true);
 
+            if(!response.ok && data && data.hint
+                && typeof MESUI !== 'undefined' && MESUI.showBizError) {
+                MESUI.showBizError(data);
+            }
+
             if(isGet && response.ok && data.code === 0) {
                 apiCache[cacheKey] = {data: data, time: Date.now()};
             } else if(!isGet && response.ok && data.code === 0) {
