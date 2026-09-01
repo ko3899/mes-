@@ -24,9 +24,10 @@ BUSINESS_ROLES = [
     (
         'planner', '生产计划员',
         '制定生产计划、创建下发工单、跟踪进度',
-        ['base:read',
+        ['base:read', 'sys:user:read',
          'prod:sales:read', 'prod:sales:write',
          'prod:plan:read', 'prod:plan:write',
+         'plan:control:read', 'plan:control:write',
          'prod:batch:read', 'prod:batch:write',
          'prod:workorder:read', 'prod:workorder:write',
          'prod:task:read', 'prod:task:list',
@@ -36,7 +37,7 @@ BUSINESS_ROLES = [
     (
         'workshop_leader', '车间主任',
         '任务分配、进度监控、报工审核与过账、审批',
-        ['base:read',
+        ['base:read', 'sys:user:read',
          'prod:workorder:read', 'prod:batch:read',
          'prod:task:read', 'prod:task:list', 'prod:task:write',
          'prod:report:read', 'prod:report:review', 'prod:report:post',
@@ -55,7 +56,7 @@ BUSINESS_ROLES = [
     (
         'quality_inspector', '质检员',
         'IQC/PQC/OQC 检验、SPC 监控、不良处置',
-        ['base:read',
+        ['base:read', 'sys:user:read',
          'quality:write', 'qm:process:list',
          'prod:report:read', 'prod:batch:read',
          'prod:extension:read',
@@ -73,7 +74,7 @@ BUSINESS_ROLES = [
     (
         'equipment_admin', '设备管理员',
         '设备台账、维修工单、保养计划、IoT 接入',
-        ['base:read',
+        ['base:read', 'sys:user:read',
          'eqp:read', 'eqp:write',
          'iot:write', 'tool:write',
          'sched:write', 'site:write',

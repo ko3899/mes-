@@ -104,15 +104,17 @@ def create_app():
     app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
     # 限流:优先使用 flask-limiter;未安装时使用内置内存限流兜底,避免生产环境无保护
+    # 默认额度按真实使用量校准:管理后台一次会话可发起数十个 API 请求,
+    # 过严的 50/hour 会让正常人工操作误触 429(2026-08-25 测试报告缺陷#1)。
     if _HAS_LIMITER:
         Limiter(
             key_func=get_remote_address,
-            default_limits=['200 per day', '50 per hour'],
+            default_limits=['2000 per day', '600 per hour'],
             storage_uri='memory://',
         ).init_app(app)
     else:
         SimpleRateLimiter(
-            default_limits=['200 per day', '50 per hour'],
+            default_limits=['2000 per day', '600 per hour'],
         ).init_app(app)
 
     # 注册 teardown

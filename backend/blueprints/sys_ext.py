@@ -69,6 +69,7 @@ def reset_password():
 
 # ==================== 权限管理 ====================
 ACTION_PERMISSION_CATALOG = [
+    {'key': 'sys:user:read', 'label': '用户-查看'},
     {'key': 'base:read', 'label': '基础资料-查看'},
     {'key': 'base:write', 'label': '基础资料-维护'},
     {'key': 'inv:read', 'label': '库存-查看'},
@@ -291,9 +292,11 @@ def config_get():
 @sys_ext_bp.route('/api/sys/config/save', methods=['POST'])
 @admin_required
 def config_save():
-    d = request.json
+    d = request.get_json(silent=True) or {}
     db = get_db()
     key = d.get('config_key')
+    if not key:
+        return jsonify({'code': 400, 'message': '缺少配置键 config_key'}), 400
     existing = db.execute(
         "SELECT id, config_value FROM sys_config WHERE config_key=?",
         (key,),

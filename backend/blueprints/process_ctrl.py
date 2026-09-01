@@ -250,7 +250,10 @@ def open_box():
 @permission_required('process:write')
 def lock_material():
     """锁料 - 锁定物料"""
-    d = request.json
+    d = request.get_json(silent=True) or {}
+    material_id = d.get('material_id')
+    if not material_id:
+        return jsonify({'code': 400, 'message': '缺少物料ID material_id'}), 400
     lock_no = gen_no('LK')
     d['lock_no'] = lock_no
     d['lock_type'] = '锁料'
@@ -258,7 +261,7 @@ def lock_material():
     
     db = get_db()
     db.execute("INSERT INTO prod_material_lock (lock_no, material_id, lock_type, reason, operator, status) VALUES (?,?,?,?,?,1)",
-               (lock_no, d['material_id'], '锁料', d.get('reason', ''), d['operator']))
+               (lock_no, material_id, '锁料', d.get('reason', ''), d['operator']))
     db.commit()
     
     return jsonify({'code': 0, 'message': f'锁料成功: {lock_no}'})
@@ -476,10 +479,13 @@ def exception_add():
 @process_bp.route('/api/process/exception/resolve', methods=['POST'])
 @permission_required('process:write')
 def exception_resolve():
-    d = request.json
+    d = request.get_json(silent=True) or {}
+    exc_id = d.get('id')
+    if not exc_id:
+        return jsonify({'code': 400, 'message': '缺少异常记录ID'}), 400
     db = get_db()
     db.execute("UPDATE prod_exception SET status=1, handler=?, resolved_at=CURRENT_TIMESTAMP WHERE id=?",
-               (session.get('user_id'), d['id']))
+               (session.get('user_id'), exc_id))
     db.commit()
     return jsonify({'code': 0, 'message': '异常已处理'})
 

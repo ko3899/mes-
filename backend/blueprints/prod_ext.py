@@ -198,10 +198,17 @@ def serial_list():
 @prod_ext_bp.route('/api/prod/serial/generate', methods=['POST'])
 @_prod_ext_write
 def serial_generate():
-    d = request.json
+    d = request.get_json(silent=True) or {}
     product_id = d.get('product_id')
+    if not product_id:
+        return jsonify({'code': 400, 'message': '缺少产品ID product_id'}), 400
     workorder_id = d.get('workorder_id')
-    count = int(d.get('count', 1))
+    try:
+        count = int(d.get('count', 1))
+    except (TypeError, ValueError):
+        return jsonify({'code': 400, 'message': '生成数量必须是整数'}), 400
+    if count < 1 or count > 5000:
+        return jsonify({'code': 400, 'message': '生成数量必须在1-5000之间'}), 400
     db = get_db()
     generated = []
     import datetime

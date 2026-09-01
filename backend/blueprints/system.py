@@ -9,17 +9,21 @@ from utils.helpers import (
     crud_update,
     hash_password,
     login_required,
+    permission_required,
 )
 
 system_bp = Blueprint('system', __name__)
 
 
 @system_bp.route('/api/sys/user/list')
-@login_required
+@permission_required('sys:user:read')
 def sys_user_list():
     db = get_db()
-    page = int(request.args.get('page', 1))
-    size = int(request.args.get('size', 20))
+    try:
+        page = max(1, int(request.args.get('page', 1)))
+        size = min(500, max(1, int(request.args.get('size', 20))))
+    except (TypeError, ValueError):
+        return jsonify({'code': 400, 'message': '分页参数必须是整数'}), 400
     offset = (page - 1) * size
     keyword = request.args.get('keyword', '')
     

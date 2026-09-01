@@ -157,10 +157,14 @@ class SimpleRateLimiter:
                 # 计算当前窗口内请求数
                 current = sum(1 for t in timestamps if now - t < window)
                 if current >= count:
-                    return jsonify({
+                    retry_after = int(window - (now % window)) or 1
+                    response = jsonify({
                         'error': 'Too many requests',
-                        'retry_after': int(window - (now % window)) or 1,
-                    }), 429
+                        'retry_after': retry_after,
+                    })
+                    # 标准 Retry-After 响应头,让客户端/网关能正确退避
+                    response.headers['Retry-After'] = str(retry_after)
+                    return response, 429
 
             timestamps.append(now)
         return None
