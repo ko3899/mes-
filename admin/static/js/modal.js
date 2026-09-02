@@ -112,3 +112,21 @@ function closeModal() {
     if(modal) modal.classList.remove('show', 'modal-lg');
     modalSaveHandler = null;
 }
+
+// 弹窗打开时锁定页面滚动，关闭时恢复（覆盖所有弹窗调用点，根治背景整页滚动）
+(function() {
+    var modalRoot = null;
+    function syncBodyScroll() {
+        if(!modalRoot) return;
+        var open = modalRoot.classList.contains('show');
+        if(open) document.body.style.overflow = 'hidden';
+        else document.body.style.overflow = '';
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+        modalRoot = document.getElementById('modal');
+        if(!modalRoot || typeof MutationObserver === 'undefined') return;
+        var observer = new MutationObserver(syncBodyScroll);
+        observer.observe(modalRoot, {attributes: true, attributeFilter: ['class']});
+        syncBodyScroll();
+    });
+})();
