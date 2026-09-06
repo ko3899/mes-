@@ -79,7 +79,8 @@ function salesOpenEditor() {
             + '<div class="form-row"><div class="form-item"><label>联系人</label><input id="salesContact"></div><div class="form-item"><label>电话</label><input id="salesPhone"></div></div>'
             + '<div class="form-row"><div class="form-item"><label>备注</label><input id="salesRemark" value="生产业务链测试"></div></div>'
             + '<div class="card-title"><span>产品明细</span><button type="button" class="btn btn-blue btn-sm" id="salesLineAdd">+ 添加产品</button></div>'
-            + '<div class="table-wrap"><table><thead><tr><th>产品 *</th><th>数量 *</th><th>单价</th><th>金额</th><th>备注</th><th>操作</th></tr></thead><tbody id="salesLineBody"></tbody><tfoot><tr><td colspan="3">合计</td><td id="salesTotal">0.00</td><td colspan="2"></td></tr></tfoot></table></div>';
+            + '<div id="salesLineBody" class="route-steps"></div>'
+            + '<div class="detail-total">合计 <b id="salesTotal">0.00</b></div>';
         document.getElementById('salesLineAdd').onclick = function() {
             salesLineItems.push({product_id:'', quantity:1, unit_price:0, remark:''});
             salesRenderLines();
@@ -92,14 +93,27 @@ function salesOpenEditor() {
 
 function salesRenderLines() {
     var body = document.getElementById('salesLineBody');
+    if(!salesLineItems.length) {
+        body.innerHTML = '<div class="route-steps-empty">暂无产品明细，请点击“添加产品”。</div>';
+        document.getElementById('salesTotal').textContent = '0.00';
+        return;
+    }
     body.innerHTML = salesLineItems.map(function(item, index) {
         var amount = Number(item.quantity || 0) * Number(item.unit_price || 0);
-        return '<tr><td><select data-sales-index="' + index + '" data-sales-field="product_id">'
-            + routeOptions(salesProducts, 'id', 'product_name', item.product_id) + '</select></td>'
-            + '<td><input type="number" min="0.000001" data-sales-index="' + index + '" data-sales-field="quantity" value="' + chainEscape(item.quantity) + '"></td>'
-            + '<td><input type="number" min="0" step="0.01" data-sales-index="' + index + '" data-sales-field="unit_price" value="' + chainEscape(item.unit_price) + '"></td>'
-            + '<td>' + amount.toFixed(2) + '</td><td><input data-sales-index="' + index + '" data-sales-field="remark" value="' + chainEscape(item.remark) + '"></td>'
-            + '<td><button type="button" class="btn btn-red btn-sm" data-sales-remove="' + index + '">删除</button></td></tr>';
+        return '<article class="route-step">'
+            + '<div class="route-step-head"><span>产品 ' + (index + 1) + '</span>'
+            + '<button type="button" class="btn btn-red btn-sm" data-sales-remove="' + index + '">删除</button></div>'
+            + '<div class="route-step-grid">'
+            + '<div class="form-item route-field-wide"><label>产品 *</label><select data-sales-index="' + index + '" data-sales-field="product_id">'
+            + routeOptions(salesProducts, 'id', 'product_name', item.product_id) + '</select></div>'
+            + '<div class="form-item"><label>数量 *</label><input type="number" min="0.000001" data-sales-index="'
+            + index + '" data-sales-field="quantity" value="' + chainEscape(item.quantity) + '"></div>'
+            + '<div class="form-item"><label>单价</label><input type="number" min="0" step="0.01" data-sales-index="'
+            + index + '" data-sales-field="unit_price" value="' + chainEscape(item.unit_price) + '"></div>'
+            + '<div class="form-item"><label>金额</label><input class="readonly-input" readonly value="' + amount.toFixed(2) + '"></div>'
+            + '<div class="form-item route-field-wide"><label>备注</label><input data-sales-index="' + index
+            + '" data-sales-field="remark" value="' + chainEscape(item.remark) + '"></div>'
+            + '</div></article>';
     }).join('');
     body.querySelectorAll('[data-sales-field]').forEach(function(input) {
         input.onchange = function() {
@@ -168,8 +182,10 @@ function planOpenEditor() {
             + routeOptions(sales, 'id', 'order_no', '') + '</select></div><div class="form-item"><label>计划类型</label><select id="planType"><option>订单生产</option><option>备货生产</option></select></div></div>'
             + '<div class="form-row"><div class="form-item"><label>开始日期 *</label><input id="planStart" type="date"></div><div class="form-item"><label>结束日期 *</label><input id="planEnd" type="date"></div></div>'
             + '<div class="form-row"><div class="form-item"><label>备注</label><input id="planRemark" value="生产业务链测试"></div></div>'
-            + '<div class="table-wrap"><table><thead><tr><th>产品</th><th>可计划数</th><th>本次计划数 *</th><th>生产车间 *</th><th>备注</th></tr></thead><tbody id="planLineBody"><tr><td colspan="5" class="empty">请先选择销售订单</td></tr></tbody></table></div>';
+            + '<div class="card-title"><span>计划明细</span></div>'
+            + '<div id="planLineBody" class="route-steps"></div>';
         document.getElementById('planSales').onchange = planLoadSource;
+        planRenderLines();
         modalSaveHandler = planSave;
         document.getElementById('modal').classList.add('show');
     });
@@ -189,12 +205,26 @@ function planLoadSource() {
 
 function planRenderLines() {
     var body = document.getElementById('planLineBody');
-    if(!planLineItems.length) { body.innerHTML = '<tr><td colspan="5" class="empty">没有可计划的订单明细</td></tr>'; return; }
+    if(!planLineItems.length) {
+        body.innerHTML = '<div class="route-steps-empty">请先选择销售订单。</div>';
+        return;
+    }
     body.innerHTML = planLineItems.map(function(item, index) {
-        return '<tr><td>' + chainEscape(item.product_name) + '</td><td>' + chainEscape(item.remaining_qty) + '</td>'
-            + '<td><input type="number" min="0.000001" max="' + chainEscape(item.remaining_qty) + '" data-plan-index="' + index + '" data-plan-field="planned_qty" value="' + chainEscape(item.planned_qty) + '"></td>'
-            + '<td><select data-plan-index="' + index + '" data-plan-field="workshop_id">' + routeOptions(planWorkshops, 'id', 'workshop_name', item.workshop_id) + '</select></td>'
-            + '<td><input data-plan-index="' + index + '" data-plan-field="remark" value="' + chainEscape(item.remark) + '"></td></tr>';
+        return '<article class="route-step">'
+            + '<div class="route-step-head"><span>明细 ' + (index + 1) + '</span></div>'
+            + '<div class="route-step-grid">'
+            + '<div class="form-item route-field-wide"><label>产品</label><input class="readonly-input" readonly value="'
+            + chainEscape(item.product_name) + '"></div>'
+            + '<div class="form-item"><label>可计划数</label><input class="readonly-input" readonly value="'
+            + chainEscape(item.remaining_qty) + '"></div>'
+            + '<div class="form-item"><label>本次计划数 *</label><input type="number" min="0.000001" max="'
+            + chainEscape(item.remaining_qty) + '" data-plan-index="' + index + '" data-plan-field="planned_qty" value="'
+            + chainEscape(item.planned_qty) + '"></div>'
+            + '<div class="form-item"><label>生产车间 *</label><select data-plan-index="' + index
+            + '" data-plan-field="workshop_id">' + routeOptions(planWorkshops, 'id', 'workshop_name', item.workshop_id) + '</select></div>'
+            + '<div class="form-item route-field-wide"><label>备注</label><input data-plan-index="' + index
+            + '" data-plan-field="remark" value="' + chainEscape(item.remark) + '"></div>'
+            + '</div></article>';
     }).join('');
     body.querySelectorAll('[data-plan-field]').forEach(function(input) {
         input.onchange = function() { planLineItems[Number(input.getAttribute('data-plan-index'))][input.getAttribute('data-plan-field')] = input.value; };
@@ -299,11 +329,23 @@ function routeLoad() {
                 chainEscape(row.workshop_name || row.workshop_id), chainEscape(row.version || 1),
                 chainEscape((row.steps || []).length), chainStatus(row.status, {0:'停用',1:'启用'}),
                 chainEscape(row.description), '<button class="btn btn-blue btn-sm route-edit" data-route="'
-                + payload + '">编辑</button>']);
+                + payload + '">编辑</button>'
+                + '<button class="btn btn-red btn-sm route-del" data-id="' + chainEscape(row.id) + '">删除</button>']);
         }).join('');
         tb.querySelectorAll('.route-edit').forEach(function(button) {
             button.onclick = function() { routeOpenEditor(JSON.parse(button.getAttribute('data-route'))); };
         });
+        tb.querySelectorAll('.route-del').forEach(function(button) {
+            button.onclick = function() { routeDel(button.getAttribute('data-id')); };
+        });
+    });
+}
+
+function routeDel(id) {
+    if(!confirm('确定删除该工艺路线？路线步骤将一并删除。')) return;
+    api('/api/base/route/delete', {method:'POST', body:{id: Number(id)}}).then(function(r) {
+        if(r && r.code === 0) { routeLoad(); }
+        else { alert((r && r.message) || '删除失败'); }
     });
 }
 
@@ -323,7 +365,7 @@ function routeOpenEditor(route) {
         });
         if(!routeStepRows.length) routeStepRows.push({workshop_id:route ? route.workshop_id : '', process_id:'', standard_time:'', is_inspection_point:0, description:''});
         document.getElementById('mTitle').textContent = route ? '编辑工艺路线' : '新增工艺路线';
-        var modalEl = document.getElementById('modal');
+        var modalEl = document.querySelector('#modal .modal');
         if(modalEl) modalEl.classList.add('modal-lg');
         document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>路线名称 *</label>'
             + '<input id="routeName" value="' + chainEscape(route ? route.route_name : '') + '"></div>'
@@ -338,8 +380,7 @@ function routeOpenEditor(route) {
             + '<div class="form-item"><label>说明</label><input id="routeDescription" value="'
             + chainEscape(route ? route.description : '') + '"></div></div>'
             + '<div class="card-title"><span>路线步骤</span><button type="button" class="btn btn-blue btn-sm" id="routeStepAdd">+ 添加步骤</button></div>'
-            + '<div class="table-wrap route-steps"><table><thead><tr><th>步骤</th><th>执行车间</th><th>工序</th><th>标准工时</th><th>检验点</th><th>说明</th><th>操作</th></tr></thead>'
-            + '<tbody id="routeStepBody"></tbody></table></div>';
+            + '<div id="routeStepBody" class="route-steps"></div>';
         document.getElementById('routeStepAdd').onclick = function() {
             routeStepRows.push({workshop_id:document.getElementById('routeWorkshop').value, process_id:'', standard_time:'', is_inspection_point:0, description:''});
             routeRenderSteps();
@@ -363,19 +404,30 @@ function routeOptions(list, valueKey, textKey, selected, emptyText) {
 function routeRenderSteps() {
     var body = document.getElementById('routeStepBody');
     if(!body) return;
+    if(!routeStepRows.length) {
+        body.innerHTML = '<div class="route-steps-empty">暂无步骤，请点击“添加步骤”。</div>';
+        return;
+    }
     body.innerHTML = routeStepRows.map(function(step, index) {
         var processes = routeEditorLookups.processes.filter(function(process) {
             return String(process.workshop_id) === String(step.workshop_id);
         });
-        return '<tr><td>' + (index + 1) + '</td><td><select data-index="' + index + '" data-field="workshop_id">'
-            + routeOptions(routeEditorLookups.workshops, 'id', 'workshop_name', step.workshop_id) + '</select></td>'
-            + '<td><select data-index="' + index + '" data-field="process_id">'
-            + routeOptions(processes, 'id', 'process_name', step.process_id, '先选车间') + '</select></td>'
-            + '<td><input type="number" min="0" step="0.1" data-index="' + index + '" data-field="standard_time" value="'
-            + chainEscape(step.standard_time) + '"></td><td><input type="checkbox" data-index="' + index
-            + '" data-field="is_inspection_point"' + (step.is_inspection_point ? ' checked' : '') + '></td>'
-            + '<td><input data-index="' + index + '" data-field="description" value="' + chainEscape(step.description) + '"></td>'
-            + '<td><button type="button" class="btn btn-red btn-sm" data-remove="' + index + '">删除</button></td></tr>';
+        return '<article class="route-step">'
+            + '<div class="route-step-head"><span>步骤 ' + (index + 1) + '</span>'
+            + '<button type="button" class="btn btn-red btn-sm" data-remove="' + index + '">删除</button></div>'
+            + '<div class="route-step-grid">'
+            + '<div class="form-item"><label>执行车间</label><select data-index="' + index + '" data-field="workshop_id">'
+            + routeOptions(routeEditorLookups.workshops, 'id', 'workshop_name', step.workshop_id) + '</select></div>'
+            + '<div class="form-item"><label>工序</label><select data-index="' + index + '" data-field="process_id">'
+            + routeOptions(processes, 'id', 'process_name', step.process_id, '先选车间') + '</select></div>'
+            + '<div class="form-item"><label>标准工时</label><input type="number" min="0" step="0.1" data-index="'
+            + index + '" data-field="standard_time" value="' + chainEscape(step.standard_time) + '"></div>'
+            + '<div class="form-item route-check"><label>检验点</label><label class="route-check-control">'
+            + '<input type="checkbox" data-index="' + index + '" data-field="is_inspection_point"'
+            + (step.is_inspection_point ? ' checked' : '') + '><span>启用检验点</span></label></div>'
+            + '<div class="form-item route-field-wide"><label>说明</label><input data-index="' + index
+            + '" data-field="description" value="' + chainEscape(step.description) + '"></div>'
+            + '</div></article>';
     }).join('');
     body.querySelectorAll('[data-field]').forEach(function(input) {
         input.onchange = function() {

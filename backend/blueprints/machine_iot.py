@@ -14,7 +14,7 @@ from services.machine_access import (
     retry_inspection_report,
 )
 from utils.database import get_db
-from utils.helpers import admin_required, login_required
+from utils.helpers import admin_required, login_required, permission_required
 from utils.db_errors import INTEGRITY_ERRORS
 
 
@@ -77,7 +77,7 @@ def endpoint_list():
 
 
 @machine_iot_bp.route('/api/iot/machine/endpoints/save', methods=['POST'])
-@admin_required
+@permission_required('iot:endpoint:write')
 def endpoint_save():
     data = request.get_json(silent=True) or {}
     try:
@@ -210,7 +210,7 @@ def endpoint_save():
 
 
 @machine_iot_bp.route('/api/iot/machine/endpoints/<int:endpoint_id>/toggle', methods=['POST'])
-@admin_required
+@permission_required('iot:endpoint:write')
 def endpoint_toggle(endpoint_id):
     try:
         enabled = 1 if int((request.get_json(silent=True) or {}).get('enabled', 0)) else 0

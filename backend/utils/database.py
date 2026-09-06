@@ -20,10 +20,25 @@ def get_db():
             from .postgres_compat import get_postgres_connection
             g.db = get_postgres_connection()
         else:
-            g.db = sqlite3.connect(DB_PATH)
+            g.db = connect_sqlite(DB_PATH)
             g.db.row_factory = sqlite3.Row
             g.db.execute("PRAGMA foreign_keys = ON")
+            # WAL 已由 init_db 持久化到库文件；此处幂等重申，自愈被他处新建的库
+            g.db.execute("PRAGMA journal_mode = WAL")
     return g.db
+
+
+def connect_sqlite(path, timeout=5):
+    """后台线程/子进程共用的 SQLite 连接入口。
+
+    统一 busy 超时与 synchronous 级别：高并发下写锁等待有兜底上限，
+    WAL + NORMAL 让读不阻塞写、写延迟显著下降（断电最坏丢最后一笔，进程崩溃不丢）。
+    注意 synchronous/journal_mode 为每连接属性，WAL 为库文件持久属性。
+    """
+    conn = sqlite3.connect(path, timeout=timeout)
+    conn.execute("PRAGMA busy_timeout = 5000")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    return conn
 
 
 def close_db(exception):
@@ -86,8 +101,10 @@ def init_db():
     import hashlib
 
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    db = sqlite3.connect(DB_PATH)
+    db = connect_sqlite(DB_PATH)
     db.execute("PRAGMA foreign_keys = ON")
+    # 启动最早期切换 WAL（持久化到库文件，此后所有进程/线程自动继承）
+    db.execute("PRAGMA journal_mode = WAL")
 
     # ==================== 系统管理 ====================
     db.execute('''CREATE TABLE IF NOT EXISTS sys_user (
@@ -276,6 +293,8 @@ def init_db():
         unit_symbol TEXT NOT NULL,
         status INTEGER DEFAULT 1
     )''')
+    # 种子用 INSERT OR IGNORE 防重复，依赖该唯一索引；缺失会导致每次启动翻倍插入
+    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS ux_base_unit_name ON base_unit(unit_name)')
 
     db.execute('''CREATE TABLE IF NOT EXISTS base_supplier (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1592,7 +1611,7 @@ def _init_extra_tables():
     if DB_TYPE == 'postgresql':
         # Extra tables are already created by the PostgreSQL schema file.
         return
-    db = sqlite3.connect(DB_PATH)
+    db = connect_sqlite(DB_PATH)
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript('''
         CREATE TABLE IF NOT EXISTS sys_document (
@@ -2119,7 +2138,7 @@ def _create_indexes():
     if DB_TYPE == 'postgresql':
         # Indexes are already created by the PostgreSQL schema file.
         return
-    db = sqlite3.connect(DB_PATH)
+    db = connect_sqlite(DB_PATH)
     indexes = [
         "CREATE INDEX IF NOT EXISTS idx_prod_workorder_status ON prod_workorder(status)",
         "CREATE INDEX IF NOT EXISTS idx_prod_task_workorder ON prod_task(workorder_id)",

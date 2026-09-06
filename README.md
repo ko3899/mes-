@@ -368,15 +368,18 @@ python backend/app.py
 
 ### 生产环境
 
-```bash
-# 使用 Gunicorn
-pip install gunicorn
-gunicorn -w 4 -b 0.0.0.0:8080 backend.app:app
+统一使用 **waitress 单进程多线程**（`production.py` / `start_production.bat` 已内置）：
 
-# 或使用 uWSGI
-pip install uwsgi
-uwsgi --http 0.0.0.0:8080 --wsgi-file backend/app.py --callable app
+```bash
+pip install waitress
+set SECRET_KEY=请修改为随机密钥
+python production.py
+# 线程数由 MES_WORKERS 控制（默认 4，即 8 线程）；端口 MES_PORT（默认 8080）
 ```
+
+> 注意：**不要用 gunicorn/uwsgi 多进程部署**。SQLite 为单写者数据库，多进程会加剧锁竞争；
+> 且限流器与图形验证码为进程内存态，多进程下限流会失效。确需多进程/更高并发请切换 PostgreSQL
+> （见 `docker-compose.postgres.yml` 与 `docs/postgresql-migration.md`）。
 
 ### Docker 部署
 

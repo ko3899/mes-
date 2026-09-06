@@ -6,7 +6,7 @@ import sys
 import threading
 import time
 
-from utils.database import DB_PATH
+from utils.database import DB_PATH, connect_sqlite
 
 
 class MachineGatewayManager:
@@ -24,7 +24,7 @@ class MachineGatewayManager:
         self._restart_after = {}
 
     def _enabled_endpoints(self):
-        db = sqlite3.connect(self.db_path)
+        db = connect_sqlite(self.db_path)
         db.row_factory = sqlite3.Row
         try:
             rows = db.execute(
@@ -55,7 +55,7 @@ class MachineGatewayManager:
             db.close()
 
     def _update_runtime(self, endpoint_id, status, error=None):
-        db = sqlite3.connect(self.db_path, timeout=5)
+        db = connect_sqlite(self.db_path, timeout=5)
         try:
             columns = {
                 row[1] for row in db.execute('PRAGMA table_info(iot_machine_endpoint)')
@@ -81,7 +81,7 @@ class MachineGatewayManager:
             db.close()
 
     def _spawn(self, endpoint_id):
-        db = sqlite3.connect(self.db_path, timeout=5)
+        db = connect_sqlite(self.db_path, timeout=5)
         try:
             columns = {row[1] for row in db.execute('PRAGMA table_info(iot_machine_endpoint)')}
             mode = 'server'
@@ -97,7 +97,7 @@ class MachineGatewayManager:
         command = [sys.executable, server_script, '--db', self.db_path,
                    '--parent-pid', str(os.getpid()),
                    '--endpoint-id', str(endpoint_id)]
-        db = sqlite3.connect(self.db_path, timeout=5)
+        db = connect_sqlite(self.db_path, timeout=5)
         try:
             columns = {
                 row[1] for row in db.execute('PRAGMA table_info(iot_machine_endpoint)')
@@ -177,7 +177,7 @@ class MachineGatewayManager:
         if self.processes:
             return len(self.processes)
         self._stopping.clear()
-        db = sqlite3.connect(self.db_path, timeout=5)
+        db = connect_sqlite(self.db_path, timeout=5)
         try:
             if db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='iot_machine_session'"

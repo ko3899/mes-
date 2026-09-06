@@ -76,7 +76,7 @@ BUSINESS_ROLES = [
         '设备台账、维修工单、保养计划、IoT 接入',
         ['base:read', 'sys:user:read',
          'eqp:read', 'eqp:write',
-         'iot:write', 'tool:write',
+         'iot:write', 'iot:endpoint:write', 'tool:write',
          'sched:write', 'site:write',
          'prod:task:read', 'prod:task:list'],
     ),

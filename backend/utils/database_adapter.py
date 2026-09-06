@@ -2,6 +2,8 @@
 import os
 import sqlite3
 
+from .database import connect_sqlite
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DB_PATH = os.path.join(BASE_DIR, 'database', 'mes.db')
 
@@ -39,7 +41,7 @@ def get_connection():
     else:
         # SQLite
         if _connection is None:
-            _connection = sqlite3.connect(DB_PATH)
+            _connection = connect_sqlite(DB_PATH)
             _connection.row_factory = sqlite3.Row
             _connection.execute("PRAGMA foreign_keys = ON")
         return _connection
@@ -50,7 +52,7 @@ def get_db():
     from flask import g
     if 'db' not in g:
         if DB_TYPE == 'sqlite':
-            g.db = sqlite3.connect(DB_PATH)
+            g.db = connect_sqlite(DB_PATH)
             g.db.row_factory = sqlite3.Row
             g.db.execute("PRAGMA foreign_keys = ON")
         else:
@@ -113,7 +115,7 @@ def get_db():
     from flask import g
     if 'db' not in g:
         if DB_TYPE == 'sqlite':
-            g.db = sqlite3.connect(DB_PATH)
+            g.db = connect_sqlite(DB_PATH)
             g.db.row_factory = sqlite3.Row
             g.db.execute("PRAGMA foreign_keys = ON")
         else:

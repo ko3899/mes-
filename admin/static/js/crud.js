@@ -317,7 +317,7 @@ function doExportCustom() {
     var table = curDataTable;
     document.getElementById('mTitle').textContent = '自定义导出';
     document.getElementById('mBody').innerHTML = '<div style="margin-bottom:12px"><b>选择导出字段：</b></div>'
-        + '<div id="exportFields" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>';
+        + '<div id="exportFields" class="export-fields"></div>';
     
     var fieldsHtml = '';
     curFields.forEach(function(f, i) {

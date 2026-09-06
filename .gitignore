@@ -60,3 +60,6 @@ database/*.lock
 certs/
 
 .dsh-vision-router/
+
+# ZCode 本地会话产物
+.zcode/

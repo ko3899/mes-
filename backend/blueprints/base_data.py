@@ -411,4 +411,21 @@ def base_route_update():
 @base_data_bp.route('/api/base/route/delete', methods=['POST'])
 @_base_write
 def base_route_delete():
-    return jsonify(crud_delete('base_process_route', request.json.get('id')))
+    rid = (request.get_json(silent=True) or {}).get('id')
+    if not rid:
+        return jsonify({'code': 400, 'message': '缺少路线ID'}), 400
+    db = get_db()
+    if not db.execute('SELECT 1 FROM base_process_route WHERE id=?', (rid,)).fetchone():
+        return jsonify({'code': 404, 'message': '工艺路线不存在'}), 404
+    used = db.execute('SELECT COUNT(*) FROM prod_workorder WHERE route_id=?', (rid,)).fetchone()[0]
+    if used:
+        return jsonify({'code': 400, 'message': f'该工艺路线已被 {used} 张工单引用，无法删除；可将其状态改为停用'}), 400
+    try:
+        # 先删步骤（detail 对路线有外键），再删路线，同一事务提交
+        db.execute('DELETE FROM base_process_route_detail WHERE route_id=?', (rid,))
+        db.execute('DELETE FROM base_process_route WHERE id=?', (rid,))
+        db.commit()
+        return jsonify({'code': 0, 'message': '删除成功'})
+    except Exception as exc:
+        db.rollback()
+        return jsonify({'code': 400, 'message': f'删除失败: {exc}'}), 400

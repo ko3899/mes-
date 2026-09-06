@@ -15,7 +15,7 @@ from services.machine_protocol import (
     format_response,
     parse_request,
 )
-from utils.database import DB_PATH
+from utils.database import DB_PATH, connect_sqlite
 
 
 def _row_dict(row):
@@ -27,9 +27,8 @@ class MachineRequestHandler(socketserver.StreamRequestHandler):
         super().setup()
         self.session_id = None
         self._connection_slot = False
-        self.db = sqlite3.connect(self.server.db_path, timeout=5)
+        self.db = connect_sqlite(self.server.db_path, timeout=5)
         self.db.row_factory = sqlite3.Row
-        self.db.execute('PRAGMA busy_timeout=900')
         self.endpoint = _row_dict(self.db.execute(
             '''SELECT e.*,q.code AS device_code,q.status AS equipment_status,
                       q.equipment_name,p.process_name
@@ -201,7 +200,7 @@ class MachineSocketServer(socketserver.ThreadingTCPServer):
 
 
 def _set_endpoint_runtime(db_path, endpoint_id, status, error=None, listening=False):
-    db = sqlite3.connect(db_path, timeout=5)
+    db = connect_sqlite(db_path, timeout=5)
     try:
         if listening:
             db.execute(
@@ -251,7 +250,7 @@ def main():
     parser.add_argument('--db', default=DB_PATH)
     parser.add_argument('--parent-pid', type=int)
     args = parser.parse_args()
-    db = sqlite3.connect(args.db)
+    db = connect_sqlite(args.db)
     db.row_factory = sqlite3.Row
     endpoint = db.execute(
         'SELECT * FROM iot_machine_endpoint WHERE id=? AND enabled=1', (args.endpoint_id,)

@@ -164,12 +164,12 @@ function audit5sAdd() {
         document.getElementById('mTitle').textContent = '5S检查';
         document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>车间<span style="color:red">*</span></label><select id="f_ws">'+opts+'</select></div>'
             + '<div class="form-item"><label>日期</label><input id="f_date" type="date"></div></div>'
-            + '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px">'
-            + '<div><label>整理(0-20)</label><input id="f_s1" type="number" max="20" value="0"></div>'
-            + '<div><label>整顿(0-20)</label><input id="f_s2" type="number" max="20" value="0"></div>'
-            + '<div><label>清扫(0-20)</label><input id="f_s3" type="number" max="20" value="0"></div>'
-            + '<div><label>清洁(0-20)</label><input id="f_s4" type="number" max="20" value="0"></div>'
-            + '<div><label>素养(0-20)</label><input id="f_s5" type="number" max="20" value="0"></div></div>'
+            + '<div class="score-grid">'
+            + '<div class="form-item"><label>整理(0-20)</label><input id="f_s1" type="number" max="20" value="0"></div>'
+            + '<div class="form-item"><label>整顿(0-20)</label><input id="f_s2" type="number" max="20" value="0"></div>'
+            + '<div class="form-item"><label>清扫(0-20)</label><input id="f_s3" type="number" max="20" value="0"></div>'
+            + '<div class="form-item"><label>清洁(0-20)</label><input id="f_s4" type="number" max="20" value="0"></div>'
+            + '<div class="form-item"><label>素养(0-20)</label><input id="f_s5" type="number" max="20" value="0"></div></div>'
             + '<div class="form-row"><div class="form-item" style="flex:1"><label>发现问题</label><textarea id="f_findings"></textarea></div></div>'
             + '<div class="form-row"><div class="form-item" style="flex:1"><label>整改措施</label><textarea id="f_corrective"></textarea></div></div>';
         document.getElementById('f_date').value = new Date().toISOString().slice(0,10);

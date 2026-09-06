@@ -9,7 +9,7 @@ import time
 import uuid
 
 from services.machine_access import import_inspection_report, record_failed_inspection
-from utils.database import DB_PATH
+from utils.database import DB_PATH, connect_sqlite
 
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -34,7 +34,7 @@ class MachineCsvCollector:
 
     def _ensure_runtime_schema(self):
         """Keep the standalone collector compatible with databases from older releases."""
-        db = sqlite3.connect(self.db_path, timeout=5)
+        db = connect_sqlite(self.db_path, timeout=5)
         try:
             endpoint_table = db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='iot_machine_endpoint'"
@@ -128,9 +128,8 @@ class MachineCsvCollector:
                    'missing_directories': 0, 'collector_directories': 0}
         now = self.now()
         self._prune_observed(now)
-        db = sqlite3.connect(self.db_path, timeout=1)
+        db = connect_sqlite(self.db_path, timeout=5)
         db.row_factory = sqlite3.Row
-        db.execute('PRAGMA busy_timeout=900')
         try:
             for endpoint_row in self._endpoint_rows(db):
                 endpoint = dict(endpoint_row)
@@ -238,7 +237,7 @@ class MachineCsvCollector:
                 self.scan_once()
             except Exception as exc:
                 try:
-                    db = sqlite3.connect(self.db_path, timeout=1)
+                    db = connect_sqlite(self.db_path, timeout=5)
                     db.execute(
                         '''UPDATE iot_machine_runtime SET status='error',heartbeat_at=CURRENT_TIMESTAMP,
                            last_error=? WHERE component='csv_collector' ''',
@@ -253,7 +252,7 @@ class MachineCsvCollector:
         if self._thread and self._thread.is_alive():
             return
         self._stopping.clear()
-        db = sqlite3.connect(self.db_path, timeout=5)
+        db = connect_sqlite(self.db_path, timeout=5)
         db.execute(
             '''INSERT INTO iot_machine_runtime(component,status,pid,started_at,heartbeat_at,last_error)
                VALUES('csv_collector','running',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL)
@@ -271,7 +270,7 @@ class MachineCsvCollector:
             self._thread.join(timeout=self.interval + 1)
             self._thread = None
         try:
-            db = sqlite3.connect(self.db_path, timeout=5)
+            db = connect_sqlite(self.db_path, timeout=5)
             db.execute(
                 '''UPDATE iot_machine_runtime SET status='stopped',pid=NULL,
                    heartbeat_at=CURRENT_TIMESTAMP WHERE component='csv_collector' ''')

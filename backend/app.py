@@ -509,6 +509,20 @@ def create_app():
         db = get_db()
         success_count = 0
         error_rows = []
+        BATCH_SIZE = 200  # 分批提交缩短写锁持有时间，避免大批导入阻塞全站写入
+        pending_in_batch = 0
+
+        def _insert_row(data):
+            nonlocal success_count, pending_in_batch
+            db.execute(
+                f"INSERT INTO {table} ({','.join(config['columns'])}) VALUES ({','.join(['?']*len(config['columns']))})",
+                [data.get(c) for c in config['columns']],
+            )
+            success_count += 1
+            pending_in_batch += 1
+            if pending_in_batch >= BATCH_SIZE:
+                db.commit()
+                pending_in_batch = 0
 
         try:
             if file.filename.endswith('.csv'):
@@ -529,10 +543,9 @@ def create_app():
                                     data[col] = val
                         if 'status' not in data:
                             data['status'] = 1
-                        db.execute(f"INSERT INTO {table} ({','.join(config['columns'])}) VALUES ({','.join(['?']*len(config['columns']))})",
-                                   [data.get(c) for c in config['columns']])
-                        success_count += 1
+                        _insert_row(data)
                     except Exception as e:
+                        # 行级容错：坏行跳过并报告，好行继续入库
                         error_rows.append(f"第{i}行: {str(e)}")
             else:
                 wb = load_workbook(file)
@@ -552,31 +565,28 @@ def create_app():
                                     data[col] = str(val) if val else ''
                         if 'status' not in data:
                             data['status'] = 1
-                        db.execute(f"INSERT INTO {table} ({','.join(config['columns'])}) VALUES ({','.join(['?']*len(config['columns']))})",
-                                   [data.get(c) for c in config['columns']])
-                        success_count += 1
+                        _insert_row(data)
                     except Exception as e:
                         error_rows.append(f"第{i}行: {str(e)}")
 
+            db.commit()  # 提交不足一批的剩余行
+            pending_in_batch = 0
             if error_rows:
-                db.rollback()
                 return jsonify({
                     'code': 400,
-                    'message': '导入失败，文件中的数据未写入',
+                    'message': f'成功 {success_count} 条，失败 {len(error_rows)} 行（失败行未写入；修正后重新导入，已入库行会按冲突自动跳过）',
                     'data': {
-                        'success': 0,
+                        'success': success_count,
                         'errors': error_rows[:10],
                     },
                 })
-
-            db.commit()
             return jsonify({
                 'code': 0,
                 'message': f'导入成功 {success_count} 条',
-                'data': {'success': success_count, 'errors': error_rows[:10]}
+                'data': {'success': success_count, 'errors': []}
             })
         except Exception as e:
-            db.rollback()
+            db.rollback()  # 仅回滚当前未提交批次，已提交批次保留
             return jsonify({'code': 500, 'message': f'导入失败: {str(e)}'})
 
     @app.route('/api/template/<table>')

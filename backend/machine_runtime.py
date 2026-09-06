@@ -7,7 +7,7 @@ from pathlib import Path
 
 from machine_csv_collector import MachineCsvCollector
 from machine_gateway_manager import MachineGatewayManager
-from utils.database import BASE_DIR, DB_PATH
+from utils.database import BASE_DIR, DB_PATH, connect_sqlite
 from services.aim_event_bridge import dispatch_pending_aim_events
 from services.device_event_processor import process_pending_events, apply_standard_event
 
@@ -105,7 +105,7 @@ class MachineCommunicationRuntime:
 
     def _dispatch_events(self):
         while not self._event_stop.wait(max(0.2, self.scan_interval)):
-            db = sqlite3.connect(self.db_path, timeout=5)
+            db = connect_sqlite(self.db_path, timeout=5)
             db.row_factory = sqlite3.Row
             try:
                 from services.machine_access import _default_event_sink

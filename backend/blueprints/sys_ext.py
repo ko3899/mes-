@@ -106,6 +106,7 @@ ACTION_PERMISSION_CATALOG = [
     {'key': 'flow:approve', 'label': '流程-审批'},
     {'key': 'hr:write', 'label': '人事培训-维护'},
     {'key': 'iot:write', 'label': 'IoT数据-维护'},
+    {'key': 'iot:endpoint:write', 'label': '机台端点/IP配置'},
     {'key': 'process:write', 'label': '制程控制-维护'},
     {'key': 'quality:write', 'label': '质量管理-维护'},
     {'key': 'sched:write', 'label': '排班/日历-维护'},

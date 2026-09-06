@@ -91,6 +91,7 @@ ORDERABLE_TABLES = {
     'sys/ip-whitelist': 'sys_ip_whitelist',
     'sys/print-template': 'sys_print_template',
     'sys/notify-channel': 'sys_notify_channel',
+    'eqp/machine-iot': 'iot_machine_endpoint',
 }
 
 

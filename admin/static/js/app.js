@@ -427,16 +427,56 @@ var PAGE_TABLE_KEY = {
 function injectSpecialToolbar(el, key) {
     if(!el || !el.insertAdjacentHTML) return;
     var table = PAGE_TABLE_KEY[key];
-    var buttons = '<button class="btn btn-gray" onclick="renderPage(curPage)">刷新</button>';
-    if(table) {
-        buttons += '<button class="btn btn-green" onclick="MESUI.exportTable(\'' + table + '\')">导出</button>'
-            + '<button class="btn btn-orange" onclick="MESUI.importTable(\'' + table + '\')">导入</button>';
+    var titleBar = el.querySelector('.card-title');
+    var existingActions = titleBar ? titleBar.querySelector('.toolbar-actions') : null;
+    if(!existingActions && titleBar) {
+        Array.prototype.forEach.call(titleBar.children, function(child) {
+            if(!existingActions && child.tagName === 'DIV' && child.querySelector('button')) {
+                existingActions = child;
+            }
+        });
     }
-    // 各 special 渲染函数会整体重写 el.innerHTML，工具条必须在渲染完成后插入容器顶部，
-    // 否则会被覆盖；点“刷新”会整体重渲染，工具条随之重新生成。
-    el.insertAdjacentHTML('afterbegin',
-        '<div class="card special-toolbar"><div class="toolbar-actions">'
-        + buttons + '</div></div>');
+    var hasButton = function(label) {
+        var actions = existingActions || titleBar;
+        return !!(actions && Array.prototype.some.call(actions.querySelectorAll('button'), function(button) {
+            return (button.textContent || '').trim() === label;
+        }));
+    };
+    var buttons = '';
+    if(!hasButton('刷新')) {
+        buttons += '<button class="btn btn-gray" onclick="renderPage(curPage)">刷新</button>';
+    }
+    if(table && !hasButton('导出')) {
+        buttons += '<button class="btn btn-green" onclick="MESUI.exportTable(\'' + table + '\')">导出</button>';
+    }
+    if(table && !hasButton('导入')) {
+        buttons += '<button class="btn btn-orange" onclick="MESUI.importTable(\'' + table + '\')">导入</button>';
+    }
+    if(existingActions) {
+        existingActions.classList.add('toolbar-actions');
+        if(buttons) existingActions.insertAdjacentHTML('afterbegin', buttons);
+        return;
+    }
+    if(titleBar) {
+        if(buttons) {
+            var primaryButton = titleBar.querySelector('button');
+            if(primaryButton) {
+                primaryButton.insertAdjacentHTML('beforebegin', '<div class="toolbar-actions">' + buttons + '</div>');
+            } else {
+                titleBar.insertAdjacentHTML('beforeend', '<div class="toolbar-actions">' + buttons + '</div>');
+            }
+        } else {
+            return;
+        }
+    } else if(buttons) {
+        titleBar = document.createElement('div');
+        titleBar.className = 'card-title';
+        titleBar.innerHTML = '<span>操作</span><div class="toolbar-actions">' + buttons + '</div>';
+        var fallbackCard = document.createElement('div');
+        fallbackCard.className = 'card';
+        fallbackCard.appendChild(titleBar);
+        el.insertBefore(fallbackCard, el.firstChild);
+    }
 }
 
 function renderPage(key) {
@@ -472,8 +512,6 @@ function renderPage(key) {
         'base/bom': function(e){renderBom(e)},
         'base/route': function(e){renderRoute(e)},
         'base/process': function(e){renderProcess(e)},
-        'base/supplier': function(e){renderSupplier(e)},
-        'base/customer': function(e){renderCustomer(e)},
         'inv/inbound': function(e){renderInv(e,'in')},
         'inv/outbound': function(e){renderInv(e,'out')},
         'inv/balance': function(e){renderBalance(e)},

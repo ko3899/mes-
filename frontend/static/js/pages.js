@@ -118,16 +118,29 @@
       if (!result.ok) { host.append(empty('未识别此条码', result.message)); return; }
       var data = result.data; var card = section('识别结果', data.kind === 'product' ? '产品码' : data.kind === 'task' ? '任务码' : '工单码');
       card.append(node('div', 'list-row', data.entity.product_name || data.entity.task_no || data.entity.order_no || data.entity.code));
-      if (!data.tasks.length) {
-        host.append(empty('没有可操作任务', '当前用户没有该条码关联的待完成任务；如有数据缺失，请联系管理员补全并生成任务。'));
+      if (data.kind === 'product' && data.tasks.length === 1) {
+        card.append(node('p', 'scan-hint', '该产品只有一项可执行任务，可直接继续'));
+        card.append(button('继续报工 · ' + (data.tasks[0].task_no || ''), 'button-primary button-large button-block', function () { ui.openReport(data.tasks[0], function () { render('report'); }); }));
       }
       data.tasks.forEach(function (task) { card.append(taskCard(task, true)); }); host.append(card);
+      if (!data.tasks.length) {
+        var none = empty('没有可操作任务', '当前用户没有该条码关联的待完成任务；如有数据缺失，请联系管理员补全并生成任务。');
+        none.append(button('前往报工页', 'button-secondary', function () { ui.navigate('report'); }));
+        host.append(none);
+      }
     }
     function renderScan() {
-      container.append(intro('BARCODE STATION', '扫码采集', '支持 USB 扫码枪、手工输入和兼容设备摄像头。'));
+      container.append(intro('BARCODE STATION', '扫码采集', '支持 USB 扫码枪和兼容设备摄像头；没有扫码枪时可直接手动键入条码。'));
       var stage = node('section', 'scan-stage'); var frame = node('div', 'scan-frame');
-      var scanInput = node('input', 'scan-input'); scanInput.id = 'scanInput'; scanInput.placeholder = '扫描或输入条码后回车'; scanInput.autocomplete = 'off';
-      frame.append(scanInput); stage.append(frame, node('p', 'scan-hint', '支持 WO 工单码、TK 任务码及产品编码'));
+      var scanInput = node('input', 'scan-input'); scanInput.id = 'scanInput'; scanInput.placeholder = '扫描或输入条码'; scanInput.autocomplete = 'off'; scanInput.setAttribute('enterkeyhint', 'go');
+      frame.append(scanInput);
+      var queryButton = button('查询条码', 'button-primary button-block', function () {
+        var code = String(scanInput.value || '').trim();
+        if (!code) { ui.toast('请先输入条码'); return; }
+        scanInput.value = '';
+        handle(code);
+      });
+      stage.append(frame, queryButton, node('p', 'scan-hint', '没有扫码枪？直接键入产品编码、WO 工单码或 TK 任务码，点「查询条码」或按回车'));
       var camera = button('启用摄像头扫码', 'button-secondary button-block', async function () {
         video.classList.remove('is-hidden');
         try { var state = await scanner.startCamera(video); if (!state.supported) { video.classList.add('is-hidden'); ui.toast('当前设备不支持摄像头扫码，请使用扫码枪'); } }
@@ -136,7 +149,12 @@
       var video = node('video', 'camera-view is-hidden'); video.setAttribute('playsinline', ''); video.muted = true;
       stage.append(camera, video); container.append(stage);
       var resultHost = node('div'); container.append(resultHost);
-      async function handle(code) { clear(resultHost); resultHost.append(loading()); renderScanResult(await api.resolveBarcode(code), resultHost); scanInput.focus(); }
+      async function handle(code) {
+        clear(resultHost); resultHost.append(loading());
+        renderScanResult(await api.resolveBarcode(code), resultHost);
+        scanner.stopCamera(); video.classList.add('is-hidden');
+        scanInput.focus();
+      }
       scanner.mount(scanInput, handle); setTimeout(function () { scanInput.focus(); }, 0);
     }
 

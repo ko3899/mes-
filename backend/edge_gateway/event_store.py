@@ -32,6 +32,9 @@ class EdgeEventStore:
         db = sqlite3.connect(self.database_path, timeout=5)
         db.row_factory = sqlite3.Row
         db.execute('PRAGMA busy_timeout=5000')
+        # 独立库文件：切 WAL 持久化 + 降低写延迟（与主库同一策略）
+        db.execute('PRAGMA journal_mode=WAL')
+        db.execute('PRAGMA synchronous=NORMAL')
         db.execute('PRAGMA foreign_keys=ON')
         return db
 

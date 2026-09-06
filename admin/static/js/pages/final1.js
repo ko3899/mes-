@@ -100,8 +100,8 @@ function andonResolve(id) { api('/api/site/andon/resolve',{method:'POST',body:{i
 // 返工报废
 function renderRework(el) {
     el.innerHTML = '<div class="card"><div class="card-title"><span>SN质量处置 / 返工报废</span></div>'
-        + '<table><thead><tr><th>处置单号</th><th>SN</th><th>检测报告</th><th>工单</th><th>工序/工站</th><th>返工周期</th><th>原因</th><th>处置状态</th><th>返工任务</th><th>操作</th></tr></thead>'
-        + '<tbody id="tb"><tr><td colspan="10" class="empty">加载中...</td></tbody></table></div>';
+        + '<div class="table-wrap"><table><thead><tr><th>处置单号</th><th>SN</th><th>检测报告</th><th>工单</th><th>工序/工站</th><th>返工周期</th><th>原因</th><th>处置状态</th><th>返工任务</th><th>操作</th></tr></thead>'
+        + '<tbody id="tb"><tr><td colspan="10" class="empty">加载中...</td></tbody></table></div></div>';
     rwLoad();
 }
 function rwLoad() {

@@ -20,7 +20,7 @@ from services.machine_protocol import (
     format_response,
     parse_reader_frame,
 )
-from utils.database import DB_PATH
+from utils.database import DB_PATH, connect_sqlite
 
 
 def _row_dict(row):
@@ -45,7 +45,7 @@ def _parent_alive(parent_pid):
 
 
 def _set_runtime(db_path, endpoint_id, status, error=None, listening=False):
-    db = sqlite3.connect(db_path, timeout=5)
+    db = connect_sqlite(db_path, timeout=5)
     try:
         if listening:
             db.execute(
@@ -137,7 +137,7 @@ def _run_connection(db_path, endpoint, parent_pid):
     idle_ms = max(20, min(2000, int(endpoint.get('reader_frame_idle_ms') or 80)))
     idle = idle_ms / 1000.0
     while _parent_alive(parent_pid):
-        db = sqlite3.connect(db_path, timeout=5)
+        db = connect_sqlite(db_path, timeout=5)
         db.row_factory = sqlite3.Row
         try:
             try:
@@ -179,7 +179,7 @@ def main():
     parser.add_argument('--db', default=DB_PATH)
     parser.add_argument('--parent-pid', type=int)
     args = parser.parse_args()
-    db = sqlite3.connect(args.db)
+    db = connect_sqlite(args.db)
     db.row_factory = sqlite3.Row
     endpoint = _row_dict(db.execute(
         '''SELECT e.*,q.code AS device_code,q.status AS equipment_status,

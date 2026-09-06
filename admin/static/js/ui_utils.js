@@ -172,7 +172,8 @@
         'sys/announcement': {tableKey: 'sys/announcement'},
         'sys/ip-whitelist': {tableKey: 'sys/ip-whitelist'},
         'sys/print-template': {tableKey: 'sys/print-template'},
-        'sys/notify-channel': {tableKey: 'sys/notify-channel'}
+        'sys/notify-channel': {tableKey: 'sys/notify-channel'},
+        'eqp/machine-iot': {tableKey: 'eqp/machine-iot'}
     });
 
     function canAdjustManualOrder(state) {
@@ -215,7 +216,11 @@
     }
 
     function actionCellFor(row, hasActionColumn) {
-        if(hasActionColumn) return row.lastElementChild;
+        if(hasActionColumn) {
+            row.lastElementChild.classList.add('actions');
+            row.lastElementChild.classList.add('has-manual-order');
+            return row.lastElementChild;
+        }
         var cell = document.createElement('td');
         cell.className = 'manual-order-action-cell';
         row.appendChild(cell);
@@ -281,9 +286,44 @@
                     controls.querySelector('.manual-order-move').addEventListener('click', function() {
                         moveTableRecord(config.tableKey, item.id, position, total);
                     });
-                    actionCell.insertBefore(controls, actionCell.firstChild);
+                    actionCell.appendChild(controls);
                 });
                 table.setAttribute('data-manual-order-state', 'ready');
+            });
+        });
+    }
+
+    function normalizeTableLabel(value) {
+        return String(value || '')
+            .replace(/[↑↓↕]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    function markResponsiveTables(root) {
+        if(!root || !root.querySelectorAll) return;
+        root.querySelectorAll('table').forEach(function(table) {
+            var headers = table.querySelectorAll('thead th, thead td');
+            if(!headers.length) return;
+            Array.prototype.forEach.call(headers, function(header) {
+                header.setAttribute('data-responsive-label', normalizeTableLabel(header.textContent));
+            });
+            table.querySelectorAll('tbody tr').forEach(function(row) {
+                Array.prototype.forEach.call(row.children, function(cell, index) {
+                    if(cell.tagName !== 'TD') return;
+                    if(cell.hasAttribute('colspan') || cell.classList.contains('empty')) {
+                        cell.removeAttribute('data-label');
+                        return;
+                    }
+                    var header = headers[index];
+                    if(!header) return;
+                    var label = header.getAttribute('data-responsive-label') || '';
+                    if(!label) {
+                        cell.removeAttribute('data-label');
+                        return;
+                    }
+                    if(cell.getAttribute('data-label') !== label) cell.setAttribute('data-label', label);
+                });
             });
         });
     }
@@ -473,6 +513,24 @@
         canAdjustManualOrder: canAdjustManualOrder,
         displayPosition: displayPosition,
         orderRecordsByPosition: orderRecordsByPosition,
-        enableManualTableOrder: enableManualTableOrder
+        enableManualTableOrder: enableManualTableOrder,
+        markResponsiveTables: markResponsiveTables
     };
 });
+
+if(typeof document !== 'undefined' && typeof MutationObserver === 'function') {
+    var responsiveLabelTimer = null;
+    var startResponsiveTableObserver = function() {
+        new MutationObserver(function() {
+            if(responsiveLabelTimer) clearTimeout(responsiveLabelTimer);
+            responsiveLabelTimer = setTimeout(function() {
+                MESUI.markResponsiveTables(document);
+            }, 20);
+        }).observe(document.documentElement, {childList: true, subtree: true});
+    };
+    if(document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startResponsiveTableObserver, {once: true});
+    } else {
+        startResponsiveTableObserver();
+    }
+}

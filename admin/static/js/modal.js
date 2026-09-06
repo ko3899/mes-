@@ -109,12 +109,16 @@ function openModalSync(title, fields, data) {
 
 function closeModal() {
     var modal = document.getElementById('modal');
-    if(modal) modal.classList.remove('show', 'modal-lg');
+    if(modal) modal.classList.remove('show');
+    var dialog = (modal && typeof modal.querySelector === 'function') ? modal.querySelector('.modal') : null;
+    if(dialog) dialog.classList.remove('modal-lg');
     modalSaveHandler = null;
 }
 
 // 弹窗打开时锁定页面滚动，关闭时恢复（覆盖所有弹窗调用点，根治背景整页滚动）
 (function() {
+    // 测试沙箱的 document 可能没有完整 API，浏览器外不启用
+    if(typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
     var modalRoot = null;
     function syncBodyScroll() {
         if(!modalRoot) return;
@@ -122,11 +126,21 @@ function closeModal() {
         if(open) document.body.style.overflow = 'hidden';
         else document.body.style.overflow = '';
     }
-    document.addEventListener('DOMContentLoaded', function() {
+    if(document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() {
+            modalRoot = document.getElementById('modal');
+            if(!modalRoot || typeof MutationObserver === 'undefined') return;
+            var observer = new MutationObserver(syncBodyScroll);
+            observer.observe(modalRoot, {attributes: true, attributeFilter: ['class']});
+            syncBodyScroll();
+        });
+    } else {
+        // 脚本晚于 DOMContentLoaded 加载时直接挂载
         modalRoot = document.getElementById('modal');
-        if(!modalRoot || typeof MutationObserver === 'undefined') return;
-        var observer = new MutationObserver(syncBodyScroll);
-        observer.observe(modalRoot, {attributes: true, attributeFilter: ['class']});
-        syncBodyScroll();
-    });
+        if(modalRoot && typeof MutationObserver !== 'undefined') {
+            var observer = new MutationObserver(syncBodyScroll);
+            observer.observe(modalRoot, {attributes: true, attributeFilter: ['class']});
+            syncBodyScroll();
+        }
+    }
 })();

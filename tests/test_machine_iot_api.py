@@ -250,3 +250,47 @@ def test_toggle_cannot_enable_duplicate_csv_directory(client, tmp_path):
     response = client.post(f"/api/iot/machine/endpoints/{second['id']}/toggle", json={'enabled': 1})
     assert response.status_code == 409
     assert client.post(f"/api/iot/machine/endpoints/{first['id']}/toggle", json={'enabled': 0}).status_code == 200
+
+
+# ---------------- 端点配置权限（iot:endpoint:write） ----------------
+
+def _make_role_user(db_path, role_key, role_name, perms, username):
+    db = sqlite3.connect(db_path)
+    role_id = db.execute(
+        "INSERT INTO sys_role(role_name,role_key,description,menu_ids,status) VALUES(?,?,?,?,1)",
+        (role_name, role_key, 'test', __import__('json').dumps(perms)),
+    ).lastrowid
+    user_id = db.execute(
+        "INSERT INTO sys_user(username,password,real_name,role_id,status) VALUES(?,?,?,?,1)",
+        (username, 'x', username, role_id),
+    ).lastrowid
+    db.commit()
+    db.close()
+    return user_id
+
+
+def _as(client, user_id, username):
+    with client.session_transaction() as session:
+        session['user_id'] = user_id
+        session['username'] = username
+
+
+def test_endpoint_save_requires_endpoint_permission(client, tmp_path):
+    save_endpoint(client)  # admin 正常保存，作为前置
+    user_id = _make_role_user(database.DB_PATH, 'inspector_x', '质检员X', ['qm:read'], 'inspector_x')
+    _as(client, user_id, 'inspector_x')
+    response = save_endpoint(client, station_code='ST09')
+    assert response.status_code == 403
+    toggle = client.post('/api/iot/machine/endpoints/999/toggle', json={'enabled': 0})
+    assert toggle.status_code == 403
+
+
+def test_endpoint_save_allowed_with_endpoint_permission(client, tmp_path):
+    user_id = _make_role_user(database.DB_PATH, 'device_x', '设备管理员X',
+                              ['iot:endpoint:write', 'iot:write'], 'device_x')
+    _as(client, user_id, 'device_x')
+    response = save_endpoint(client, station_code='ST10')
+    assert response.status_code == 200
+    endpoint_id = response.get_json()['data']['id']
+    toggle = client.post(f'/api/iot/machine/endpoints/{endpoint_id}/toggle', json={'enabled': 0})
+    assert toggle.status_code == 200

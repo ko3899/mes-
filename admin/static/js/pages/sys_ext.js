@@ -186,7 +186,9 @@ function monitorLoad() {
     api('/api/sys/monitor').then(function(r) {
         if(!r||r.code!==0) return;
         var d = r.data;
+        // 异步返回时用户可能已切换页面，元素不存在则放弃本次渲染
         var el = document.getElementById('monitorData');
+        if(!el || !d || !d.cpu) return;
         var cpuColor = d.cpu.percent > 80 ? '#f5222d' : (d.cpu.percent > 50 ? '#fa8c16' : '#52c41a');
         var memColor = d.memory.percent > 80 ? '#f5222d' : (d.memory.percent > 50 ? '#fa8c16' : '#52c41a');
         var diskColor = d.disk.percent > 80 ? '#f5222d' : (d.disk.percent > 50 ? '#fa8c16' : '#52c41a');
