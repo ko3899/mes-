@@ -1,0 +1,71 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Database
+database/mes.db
+
+# Logs
+logs/
+*.log
+
+# Backups
+backups/
+
+# Uploads
+uploads/
+
+# Runtime machine communication files (business records stay in the database)
+machine_archive/
+machine_test_input/
+edge-data/
+*.edge.db
+*.edge.db-wal
+*.edge.db-shm
+.env.edge
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Reports
+reports/
+
+# Local design exploration
+.superpowers/
+
+# Local browser-validation audit store
+/ko.db
+
+# Runtime lock files
+database/*.lock
+
+# MQTT mTLS 证书(由 scripts/gen_mqtt_certs.py 本地生成,绝不提交)
+certs/
+
+.dsh-vision-router/
+
+# ZCode 本地会话产物
+.zcode/
+
+# 本地工具状态（PairCode 记忆 / 工程图纸 / 浏览器验证产物）
+.pair/
+.tobagent/
+screenshots/
+reports/

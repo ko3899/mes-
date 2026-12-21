@@ -1,0 +1,25 @@
+[Unit]
+Description=MES工厂管家 - 制造执行系统
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/mes-factory-manager
+# 环境变量(含 SECRET_KEY)放独立文件，权限 600，避免每次重启随机密钥导致全员掉线
+# 创建: echo 'SECRET_KEY=请改为随机长随机串' > /etc/mes-factory/mes.env && chmod 600 /etc/mes-factory/mes.env
+EnvironmentFile=-/etc/mes-factory/mes.env
+Environment="MES_ENV=production"
+Environment="MES_HOST=0.0.0.0"
+Environment="MES_PORT=8080"
+Environment="MES_WORKERS=4"
+# 确保 www-data 对数据目录有写权限(SQLite/日志/备份/上传)
+ExecStartPre=/usr/bin/mkdir -p /opt/mes-factory-manager/database /opt/mes-factory-manager/logs /opt/mes-factory-manager/backups /opt/mes-factory-manager/uploads
+ExecStartPre=/usr/bin/chown www-data:www-data /opt/mes-factory-manager/database /opt/mes-factory-manager/logs /opt/mes-factory-manager/backups /opt/mes-factory-manager/uploads
+ExecStart=/usr/bin/python3 /opt/mes-factory-manager/production.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
