@@ -117,3 +117,17 @@ def test_admin_role_passthrough(db_path, client):
     _login(client, uid, 'adm1')
     r = client.get('/api/scm/receiving/list')  # 有 admin 角色即使无 scm:read 也应放行
     assert r.status_code == 200
+
+
+def test_operator_can_start_own_task(db_path, client):
+    """现场操作员可以开始自己的任务（采集端「开始任务」依赖 prod:task:write）"""
+    conn = _connect(db_path)
+    assert 'prod:task:write' in json.loads(
+        conn.execute("SELECT menu_ids FROM sys_role WHERE role_key='operator'").fetchone()[0]
+    )
+    conn.close()
+    uid = _mk_user(db_path, 'operator', 'op2')
+    _login(client, uid, 'op2')
+    # 用一个不存在的任务 id 走接口：应通过权限进入业务校验（不是 403）
+    r = client.post('/api/prod/task/update', json={'id': 999999, 'status': 1})
+    assert r.status_code != 403

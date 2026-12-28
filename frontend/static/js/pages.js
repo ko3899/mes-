@@ -165,7 +165,11 @@
       if (!result.ok) { showError(result, host); return; }
       var tasks = result.data.list || [];
       if (reportMode) tasks = tasks.filter(function (task) { return [0, 1].includes(Number(task.status)); });
-      if (!tasks.length) { host.append(empty(reportMode ? '暂无可报工任务' : '暂无个人任务', '新任务分配后会显示在这里。')); return; }
+      if (!tasks.length) {
+        host.append(empty(reportMode ? '无可报工任务' : '暂无分配任务',
+          '如需安排任务，请联系车间主任在后台「生产管理 → 任务管理」中把任务分配给你。'));
+        return;
+      }
       tasks.forEach(function (task) { host.append(taskCard(task, true)); });
       if (reportMode) {
         var records = section('今日报工记录', '最近 20 条'); records.append(loading()); container.append(records);

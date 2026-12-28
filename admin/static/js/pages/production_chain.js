@@ -467,13 +467,44 @@ function routeSave(id) {
 }
 
 function renderTask(el) {
-    chainPage(el, '任务管理', ['ID', '任务号', '工单', '工序', '执行人', '计划数', '完成数', '不良数', '状态'],
-        '/api/prod/task/list?size=1000', function(row) {
+    el.innerHTML = '<div class="card"><div class="card-title"><span>任务管理</span><span class="muted">点击行内「分配」可指派执行人（采集端按执行人取我的任务）</span></div>'
+        + '<div class="table-wrap"><table><thead><tr><th>ID</th><th>任务号</th><th>工单</th><th>工序</th><th>执行人</th><th>计划数</th><th>完成数</th><th>不良数</th><th>状态</th><th>操作</th></tr></thead>'
+        + '<tbody id="tb"><tr><td colspan="10" class="empty">加载中...</td></tr></tbody></table></div></div>';
+    taskLoad();
+}
+function taskLoad() {
+    api('/api/prod/task/list?size=1000').then(function(response) {
+        var rows = chainList(response), tb = document.getElementById('tb');
+        if(!tb) return;
+        tb.innerHTML = rows.length ? rows.map(function(row) {
+            var canAssign = Number(row.status) === 0;
+            var assignBtn = canAssign
+                ? '<button class="btn btn-blue btn-sm" onclick="taskAssign(' + Number(row.id) + ')">分配</button>'
+                : '<span class="muted">-</span>';
             return chainRow([chainEscape(row.id), chainEscape(row.task_no), chainEscape(row.workorder_no || row.order_no),
-                chainEscape(row.process_name), chainEscape(row.assigned_name || row.real_name), chainEscape(row.planned_qty),
+                chainEscape(row.process_name), chainEscape(row.assigned_name || row.real_name || '未分配'), chainEscape(row.planned_qty),
                 chainEscape(row.completed_qty || 0), chainEscape(row.defect_qty || 0),
-                chainStatus(row.status, {0:'待执行',1:'执行中',2:'已完成',3:'已暂停',4:'已取消'})]);
-        });
+                chainStatus(row.status, {0:'待执行',1:'执行中',2:'已完成',3:'已暂停',4:'已取消'}), assignBtn]);
+        }).join('') : '<tr><td colspan="10" class="empty">暂无数据</td></tr>';
+    });
+}
+function taskAssign(id) {
+    api('/api/sys/user/list?size=500').then(function(resp) {
+        var users = chainList(resp);
+        var opts = '<option value="">未分配</option>' + users.map(function(u) {
+            return '<option value="' + u.id + '">' + chainEscape((u.real_name || u.username) + ' (' + u.username + ')') + '</option>';
+        }).join('');
+        document.getElementById('mTitle').textContent = '分配任务执行人';
+        document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>执行人</label><select id="taskAssignUser">' + opts + '</select></div></div>';
+        modalSaveHandler = function() {
+            var val = document.getElementById('taskAssignUser').value;
+            api('/api/prod/task/update', {method:'POST', body:{id:id, assigned_to: val ? Number(val) : null}}).then(function(r) {
+                if(r && r.code === 0) { closeModal(); taskLoad(); }
+                else alert((r && r.message) || '分配失败');
+            });
+        };
+        document.getElementById('modal').classList.add('show');
+    });
 }
 
 function renderReport2(el) {

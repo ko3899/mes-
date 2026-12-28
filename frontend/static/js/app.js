@@ -104,8 +104,36 @@
     }
   async function logout() { if (pages) pages.destroy(); await api.logout(); currentUser = null; queue = null; pages = null; closeModal(); setAuthenticatedView(false); byId('passwordInput').value = ''; }
 
+  function openSettings() {
+    var root = byId('modalRoot'); root.replaceChildren(); root.classList.remove('is-hidden');
+    var card = doc.createElement('form'); card.className = 'modal-card';
+    var title = doc.createElement('h2'); title.textContent = '账号设置';
+    var who = doc.createElement('p');
+    who.textContent = (currentUser && (currentUser.real_name || currentUser.username) || '') + (currentUser && currentUser.username ? '（' + currentUser.username + '）' : '');
+    var oldPwd = makeInput('password', '原密码');
+    var newPwd = makeInput('password', '新密码（至少 6 位）');
+    var actions = doc.createElement('div'); actions.className = 'action-row';
+    var cancel = doc.createElement('button'); cancel.type = 'button'; cancel.className = 'button button-secondary'; cancel.textContent = '取消'; cancel.addEventListener('click', closeModal);
+    var save = doc.createElement('button'); save.type = 'submit'; save.className = 'button button-primary'; save.textContent = '修改密码';
+    var out = doc.createElement('button'); out.type = 'button'; out.className = 'button button-secondary'; out.textContent = '退出登录'; out.addEventListener('click', function () { closeModal(); logout(); });
+    actions.append(cancel, out, save);
+    card.append(title, who, formField('原密码', oldPwd), formField('新密码', newPwd), actions);
+    root.append(card);
+    card.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var o = (oldPwd.value || '').trim(); var n = (newPwd.value || '').trim();
+      if (!o || !n) { toast('请填写原密码和新密码'); return; }
+      if (n.length < 6) { toast('新密码至少 6 位'); return; }
+      save.disabled = true;
+      var res = await apiClient.request('/api/sys/user/change-password', {method: 'POST', body: {old_password: o, new_password: n}});
+      save.disabled = false;
+      if (res && res.ok) { toast('密码已修改'); closeModal(); }
+      else toast((res && res.message) || '修改失败');
+    });
+  }
+
   doc.addEventListener('DOMContentLoaded', async function () {
-    setAuthenticatedView(false); byId('loginForm').addEventListener('submit', login); byId('userButton').addEventListener('click', logout); byId('networkState').addEventListener('click', syncOfflineQueue); byId('syncButton').addEventListener('click', syncOfflineQueue);
+    setAuthenticatedView(false); byId('loginForm').addEventListener('submit', login); byId('userButton').addEventListener('click', openSettings); byId('networkState').addEventListener('click', syncOfflineQueue); byId('syncButton').addEventListener('click', syncOfflineQueue);
     byId('bottomNav').addEventListener('click', function (event) { var item = event.target.closest('[data-page]'); if (item) navigate(item.dataset.page); });
     window.addEventListener('online', function () { setNetworkState(); syncOfflineQueue(); }); window.addEventListener('offline', setNetworkState);
     var session = await api.userInfo(); if (session.ok) activate(session.data);

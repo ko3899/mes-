@@ -560,10 +560,11 @@ def prod_task_list():
         request.args, task_sort_fields, 't', 'prod/task'
     )
     rows = db.execute(f'''SELECT t.*, w.order_no as workorder_no, pr.process_name,
-        u.real_name as assigned_name
+        u.real_name as assigned_name, p.product_name, p.code as product_code
         FROM prod_task t
         LEFT JOIN prod_workorder w ON t.workorder_id=w.id
         LEFT JOIN base_process pr ON t.process_id=pr.id
+        LEFT JOIN base_product p ON w.product_id=p.id
         LEFT JOIN sys_user u ON t.assigned_to=u.id
         {where}
         ORDER BY {order_by} LIMIT ? OFFSET ?''',
