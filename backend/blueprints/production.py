@@ -1158,6 +1158,19 @@ def prod_report_delete():
     return jsonify(result), status
 
 
+def _report_post_separation_error(db, report_id, user_id):
+    """职责分离：报工过账人不能是报工提交人。返回 None 表示可以。"""
+    row = db.execute(
+        'SELECT user_id FROM prod_report WHERE id=?', (report_id,)
+    ).fetchone()
+    if row and row['user_id'] is not None and int(row['user_id']) == int(user_id):
+        return jsonify({
+            'code': 403,
+            'message': '不能过账自己提交的报工',
+        }), 403
+    return None
+
+
 def _report_review_separation_error(db, report_id, user_id):
     """职责分离：报工审核/驳回人不能是报工提交人。返回 None 表示可以。"""
     row = db.execute(
@@ -1188,8 +1201,12 @@ def prod_report_approve(report_id):
 @production_bp.route('/api/prod/report/<int:report_id>/post', methods=['POST'])
 @_report_post
 def prod_report_post(report_id):
+    db = get_db()
+    sep_err = _report_post_separation_error(db, report_id, session.get('user_id'))
+    if sep_err:
+        return sep_err
     try:
-        result = post_report(get_db(), report_id, session.get('user_id'), '报工记账')
+        result = post_report(db, report_id, session.get('user_id'), '报工记账')
         return jsonify({'code': 0, 'data': result})
     except BusinessError as exc:
         return jsonify({'code': exc.status, 'message': str(exc), 'data': exc.details}), exc.status

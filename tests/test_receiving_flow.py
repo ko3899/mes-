@@ -471,7 +471,7 @@ def test_received_material_can_be_issued_to_production(db, references):
 
     result = issue_material(
         db, request_id, 6, references['warehouse_id'],
-        references['location_id'], 'B20260830', 7,
+        references['location_id'], 'B20260830', 1,
     )
     assert float(result['issued_qty']) == 6.0
     assert _product_balance(db, product_id) == 4.0

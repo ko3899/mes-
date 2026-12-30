@@ -88,3 +88,24 @@ def test_issue_receive_and_return_update_stock_once(material_client):
     db.close()
     assert row == ('生产退料', 2)
     assert totals == (6, 6, 2)
+
+
+def test_material_action_rejects_unrelated_user(material_client):
+    """业务逻辑：非管理岗位、非该工单任务执行人不能操作领料单（403）。"""
+    from init_business_roles import init_business_roles
+    init_business_roles(database.DB_PATH)
+    db = sqlite3.connect(database.DB_PATH)
+    role = db.execute("SELECT id FROM sys_role WHERE role_key='operator'").fetchone()
+    uid = db.execute(
+        "INSERT INTO sys_user(username,password,real_name,status,role_id) VALUES('mat_out','x','外人',1,?)",
+        (role[0],),
+    ).lastrowid
+    db.commit(); db.close()
+
+    with material_client.session_transaction() as session:
+        session['user_id'] = uid
+        session['username'] = 'mat_out'
+    request_id = material_client.ids['request']
+    r = material_client.post(f'/api/prod/material/{request_id}/request', json={'quantity': 1})
+    assert r.status_code == 403, r.get_json()
+    assert '领料单' in (r.get_json().get('message') or '')

@@ -106,6 +106,22 @@ def reject_as_reviewer(client, report_id, remark=''):
             session['username'] = prev.get('username', 'admin')
 
 
+
+
+def post_as_reviewer(client, report_id):
+    """按职责分离：用另一个有审核权限的用户来过账报工。"""
+    with client.session_transaction() as session:
+        prev = dict(session)
+        session['user_id'] = client.ids['reviewer_id']
+        session['username'] = 'reviewer'
+    try:
+        return client.post(f'/api/prod/report/{report_id}/post')
+    finally:
+        with client.session_transaction() as session:
+            session['user_id'] = prev.get('user_id', 1)
+            session['username'] = prev.get('username', 'admin')
+
+
 def submit(client, task_index, qualified, defect=0):
     ids = client.ids
     return client.post('/api/prod/report/add', json={
@@ -123,7 +139,7 @@ def test_submitted_report_does_not_change_task_until_posted(report_client):
     assert db.execute('SELECT completed_qty,defect_qty FROM prod_task WHERE id=?', (report_client.ids['tasks'][0],)).fetchone() == (0, 0)
     db.close()
     assert approve_as_reviewer(report_client, report_id).status_code == 200
-    assert report_client.post(f'/api/prod/report/{report_id}/post').status_code == 200
+    assert post_as_reviewer(report_client, report_id).status_code == 200
     db = sqlite3.connect(database.DB_PATH)
     assert db.execute('SELECT completed_qty,defect_qty FROM prod_task WHERE id=?', (report_client.ids['tasks'][0],)).fetchone() == (8, 2)
     db.close()
@@ -132,7 +148,7 @@ def test_submitted_report_does_not_change_task_until_posted(report_client):
 def test_second_step_cannot_report_more_than_transferred(report_client):
     report_id = submit(report_client, 0, 8).get_json()['data']['id']
     approve_as_reviewer(report_client, report_id)
-    report_client.post(f'/api/prod/report/{report_id}/post')
+    post_as_reviewer(report_client, report_id)
     ids = report_client.ids
     transfer = report_client.post('/api/prod/transfer/add', json={
         'workorder_id': ids['workorder'], 'from_process_id': ids['processes'][0],
@@ -155,10 +171,10 @@ def test_transfer_rejects_non_adjacent_route_steps(report_client):
 
 def test_report_must_be_approved_before_posting_and_posted_report_cannot_delete(report_client):
     report_id = submit(report_client, 0, 2).get_json()['data']['id']
-    direct_post = report_client.post(f'/api/prod/report/{report_id}/post')
+    direct_post = post_as_reviewer(report_client, report_id)
     assert direct_post.status_code == 400
     assert approve_as_reviewer(report_client, report_id).status_code == 200
-    assert report_client.post(f'/api/prod/report/{report_id}/post').status_code == 200
+    assert post_as_reviewer(report_client, report_id).status_code == 200
     deleted = report_client.post('/api/prod/report/delete', json={'id': report_id})
     assert deleted.status_code == 400
 
@@ -292,3 +308,28 @@ def test_reviewer_cannot_approve_own_report(report_client):
     r = report_client.post(f'/api/prod/report/{report_id}/approve')
     assert r.status_code == 403, r.get_json()
     assert '自己' in (r.get_json().get('message') or '')
+
+
+def test_submitter_cannot_post_own_report(report_client):
+    """职责分离：报工提交人不能自己过账（403）。"""
+    report_id = submit(report_client, 0, 1).get_json()['data']['id']
+    assert approve_as_reviewer(report_client, report_id).status_code == 200
+    r = report_client.post(f'/api/prod/report/{report_id}/post')
+    assert r.status_code == 403, r.get_json()
+    assert '自己' in (r.get_json().get('message') or '')
+
+
+def test_transfer_rejected_when_workorder_not_in_production(report_client):
+    """业务逻辑：工单不在生产中（取消/关闭/暂停）时不允许工序转移（409）。"""
+    report_id = submit(report_client, 0, 5).get_json()['data']['id']
+    approve_as_reviewer(report_client, report_id)
+    post_as_reviewer(report_client, report_id)
+    ids = report_client.ids
+    db = sqlite3.connect(database.DB_PATH)
+    db.execute('UPDATE prod_workorder SET status=4 WHERE id=?', (ids['workorder'],))
+    db.commit(); db.close()
+    r = report_client.post('/api/prod/transfer/add', json={
+        'workorder_id': ids['workorder'], 'from_process_id': ids['processes'][0],
+        'to_process_id': ids['processes'][1], 'quantity': 5,
+    })
+    assert r.status_code == 409, r.get_json()
