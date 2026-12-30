@@ -1158,11 +1158,28 @@ def prod_report_delete():
     return jsonify(result), status
 
 
+def _report_review_separation_error(db, report_id, user_id):
+    """职责分离：报工审核/驳回人不能是报工提交人。返回 None 表示可以。"""
+    row = db.execute(
+        'SELECT user_id FROM prod_report WHERE id=?', (report_id,)
+    ).fetchone()
+    if row and row['user_id'] is not None and int(row['user_id']) == int(user_id):
+        return jsonify({
+            'code': 403,
+            'message': '不能审核自己提交的报工',
+        }), 403
+    return None
+
+
 @production_bp.route('/api/prod/report/<int:report_id>/approve', methods=['POST'])
 @_report_review
 def prod_report_approve(report_id):
+    db = get_db()
+    sep_err = _report_review_separation_error(db, report_id, session.get('user_id'))
+    if sep_err:
+        return sep_err
     try:
-        result = transition_status(get_db(), 'report', report_id, 1, session.get('user_id'), '报工审核通过')
+        result = transition_status(db, 'report', report_id, 1, session.get('user_id'), '报工审核通过')
         return jsonify({'code': 0, 'data': result})
     except BusinessError as exc:
         return jsonify({'code': exc.status, 'message': str(exc), 'data': exc.details}), exc.status
@@ -1181,8 +1198,12 @@ def prod_report_post(report_id):
 @production_bp.route('/api/prod/report/<int:report_id>/reject', methods=['POST'])
 @_report_review
 def prod_report_reject(report_id):
+    db = get_db()
+    sep_err = _report_review_separation_error(db, report_id, session.get('user_id'))
+    if sep_err:
+        return sep_err
     try:
-        result = transition_status(get_db(), 'report', report_id, 3, session.get('user_id'),
+        result = transition_status(db, 'report', report_id, 3, session.get('user_id'),
                                    (request.get_json(silent=True) or {}).get('remark') or '报工驳回')
         return jsonify({'code': 0, 'data': result})
     except BusinessError as exc:

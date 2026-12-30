@@ -57,7 +57,53 @@ def report_client(tmp_path, monkeypatch):
         session['user_id'] = 1
         session['username'] = 'admin'
     client.ids = {'workorder': workorder, 'processes': processes, 'steps': steps, 'tasks': tasks}
+    # 职责分离：admin 提交的报工需要另一个有审核权限的用户（车间主任）来审
+    from init_business_roles import init_business_roles
+    init_business_roles(str(path))
+    db2 = sqlite3.connect(path)
+    role = db2.execute("SELECT id FROM sys_role WHERE role_key='workshop_leader'").fetchone()
+    role_id = role[0] if role else None
+    if role_id is None:
+        cur = db2.execute(
+            "INSERT INTO sys_role(role_name,role_key,menu_ids,status) VALUES('车间主任','workshop_leader','',1)")
+        role_id = cur.lastrowid
+    cur = db2.execute(
+        "INSERT INTO sys_user(username,password,real_name,status,role_id) VALUES('reviewer','x','审核人',1,?)",
+        (role_id,))
+    reviewer_id = cur.lastrowid
+    db2.commit(); db2.close()
+    client.ids['reviewer_id'] = reviewer_id
     return client
+
+
+
+
+def approve_as_reviewer(client, report_id):
+    """按职责分离：用另一个有审核权限的用户来审核报工。"""
+    with client.session_transaction() as session:
+        prev = dict(session)
+        session['user_id'] = client.ids['reviewer_id']
+        session['username'] = 'reviewer'
+    try:
+        return client.post(f'/api/prod/report/{report_id}/approve')
+    finally:
+        with client.session_transaction() as session:
+            session['user_id'] = prev.get('user_id', 1)
+            session['username'] = prev.get('username', 'admin')
+
+
+def reject_as_reviewer(client, report_id, remark=''):
+    """按职责分离：用另一个有审核权限的用户来驳回报工。"""
+    with client.session_transaction() as session:
+        prev = dict(session)
+        session['user_id'] = client.ids['reviewer_id']
+        session['username'] = 'reviewer'
+    try:
+        return client.post(f'/api/prod/report/{report_id}/reject', json={'remark': remark})
+    finally:
+        with client.session_transaction() as session:
+            session['user_id'] = prev.get('user_id', 1)
+            session['username'] = prev.get('username', 'admin')
 
 
 def submit(client, task_index, qualified, defect=0):
@@ -76,7 +122,7 @@ def test_submitted_report_does_not_change_task_until_posted(report_client):
     db = sqlite3.connect(database.DB_PATH)
     assert db.execute('SELECT completed_qty,defect_qty FROM prod_task WHERE id=?', (report_client.ids['tasks'][0],)).fetchone() == (0, 0)
     db.close()
-    assert report_client.post(f'/api/prod/report/{report_id}/approve').status_code == 200
+    assert approve_as_reviewer(report_client, report_id).status_code == 200
     assert report_client.post(f'/api/prod/report/{report_id}/post').status_code == 200
     db = sqlite3.connect(database.DB_PATH)
     assert db.execute('SELECT completed_qty,defect_qty FROM prod_task WHERE id=?', (report_client.ids['tasks'][0],)).fetchone() == (8, 2)
@@ -85,7 +131,7 @@ def test_submitted_report_does_not_change_task_until_posted(report_client):
 
 def test_second_step_cannot_report_more_than_transferred(report_client):
     report_id = submit(report_client, 0, 8).get_json()['data']['id']
-    report_client.post(f'/api/prod/report/{report_id}/approve')
+    approve_as_reviewer(report_client, report_id)
     report_client.post(f'/api/prod/report/{report_id}/post')
     ids = report_client.ids
     transfer = report_client.post('/api/prod/transfer/add', json={
@@ -111,7 +157,7 @@ def test_report_must_be_approved_before_posting_and_posted_report_cannot_delete(
     report_id = submit(report_client, 0, 2).get_json()['data']['id']
     direct_post = report_client.post(f'/api/prod/report/{report_id}/post')
     assert direct_post.status_code == 400
-    assert report_client.post(f'/api/prod/report/{report_id}/approve').status_code == 200
+    assert approve_as_reviewer(report_client, report_id).status_code == 200
     assert report_client.post(f'/api/prod/report/{report_id}/post').status_code == 200
     deleted = report_client.post('/api/prod/report/delete', json={'id': report_id})
     assert deleted.status_code == 400
@@ -119,7 +165,7 @@ def test_report_must_be_approved_before_posting_and_posted_report_cannot_delete(
 
 def test_rejected_report_can_be_deleted_without_counting_in_task(report_client):
     report_id = submit(report_client, 0, 2).get_json()['data']['id']
-    assert report_client.post(f'/api/prod/report/{report_id}/reject', json={'remark': 'test'}).status_code == 200
+    assert reject_as_reviewer(report_client, report_id, '拒绝').status_code == 200
     deleted = report_client.post('/api/prod/report/delete', json={'id': report_id})
     assert deleted.status_code == 200
     import sqlite3
@@ -143,10 +189,15 @@ def test_report_requires_controlled_workflow_marker(report_client):
 def test_non_admin_cannot_write_master_data(report_client):
     db = sqlite3.connect(database.DB_PATH)
     try:
-        role_id = db.execute(
-            "INSERT INTO sys_role(role_name,role_key,description,menu_ids) VALUES(?,?,?,?)",
-            ('操作员', 'operator', '仅查看', '[]'),
-        ).lastrowid
+        role = db.execute("SELECT id FROM sys_role WHERE role_key='operator'").fetchone()
+        if role:
+            role_id = role[0]
+            db.execute("UPDATE sys_role SET menu_ids='[]' WHERE id=?", (role_id,))
+        else:
+            role_id = db.execute(
+                "INSERT INTO sys_role(role_name,role_key,description,menu_ids) VALUES(?,?,?,?)",
+                ('操作员', 'operator', '仅查看', '[]'),
+            ).lastrowid
         user_id = db.execute(
             "INSERT INTO sys_user(username,password,real_name,role_id,status) VALUES(?,?,?,?,1)",
             ('operator', 'unused', '操作员', role_id),
@@ -176,7 +227,7 @@ def test_legacy_production_add_route_cannot_bypass_domain_flow(report_client):
 
 def test_report_creator_cannot_delete_another_users_report(report_client):
     report_id = submit(report_client, 0, 1).get_json()['data']['id']
-    assert report_client.post(f'/api/prod/report/{report_id}/reject', json={'remark': '拒绝'}).status_code == 200
+    assert reject_as_reviewer(report_client, report_id, '拒绝').status_code == 200
     db = sqlite3.connect(database.DB_PATH)
     try:
         role_id = db.execute(
@@ -233,3 +284,11 @@ def test_material_legacy_crud_write_is_disabled_until_domain_service_exists(repo
         'workorder_id': 1, 'product_id': 1, 'required_qty': 1,
     })
     assert response.status_code == 410
+
+
+def test_reviewer_cannot_approve_own_report(report_client):
+    """职责分离：报工提交人不能审核自己的报工（403）；审核人来自其他用户）。"""
+    report_id = submit(report_client, 0, 1).get_json()['data']['id']
+    r = report_client.post(f'/api/prod/report/{report_id}/approve')
+    assert r.status_code == 403, r.get_json()
+    assert '自己' in (r.get_json().get('message') or '')
