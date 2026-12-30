@@ -15,7 +15,7 @@ function repairLoad() {
         if(!r) return;
         var list = Array.isArray(r.data) ? r.data : [];
         var tb = document.getElementById('tb');
-        if(!list.length) { tb.innerHTML = '<tr><td colspan="6" class="empty">暂无数据</td></tr>'; return; }
+        if(!list.length) { tb.innerHTML = '<tr><td colspan="7" class="empty">暂无数据</td></tr>'; return; }
         var h = '';
         list.forEach(function(r2) {
             h += '<tr><td>' + MESUI.escapeHtml(r2.id) + '</td><td>' + MESUI.escapeHtml(r2.repair_no) + '</td><td>' + MESUI.escapeHtml(r2.equipment_name||r2.equipment_id) + '</td>';
@@ -83,10 +83,24 @@ function renderUser(el) {
     el.innerHTML = '<div class="card"><div class="card-title"><span>用户管理</span>'
         + '<div style="display:flex;gap:8px"><button class="btn btn-green" onclick="doExport2(\'sys_user\')">导出</button>'
         + '<button class="btn btn-blue" id="userAddBtn">+ 新增</button></div></div>'
-        + '<table><thead><tr><th>ID</th><th>用户名</th><th>姓名</th><th>手机</th><th>状态</th><th>操作</th></tr></thead>'
-        + '<tbody id="tb"><tr><td colspan="6" class="empty">加载中...</td></tr></tbody></table></div>';
+        + '<table><thead><tr><th>ID</th><th>用户名</th><th>姓名</th><th>手机</th><th>角色</th><th>状态</th><th>操作</th></tr></thead>'
+        + '<tbody id="tb"><tr><td colspan="7" class="empty">加载中...</td></tr></tbody></table></div>';
     document.getElementById('userAddBtn').onclick = userAdd;
-    userLoad();
+    loadRoleOptions().then(userLoad);
+}
+// 缓存角色列表，供用户表单的「角色」下拉使用
+function loadRoleOptions() {
+    return api('/api/sys/role/list?size=1000').then(function(r) {
+        window.__roles = (r && r.data && r.data.list) ? r.data.list : [];
+        return window.__roles;
+    });
+}
+function roleOptionsHtml(selectedId) {
+    var roles = window.__roles || [];
+    return '<option value="">（未指定，默认普通员工）</option>' + roles.map(function(role) {
+        return '<option value="' + role.id + '"' + (String(role.id) === String(selectedId) ? ' selected' : '') + '>'
+            + MESUI.escapeHtml(role.role_name || role.role_key || ('角色#' + role.id)) + '</option>';
+    }).join('');
 }
 function userLoad() {
     api('/api/sys/user/list').then(function(r) {
@@ -98,6 +112,7 @@ function userLoad() {
         list.forEach(function(r2) {
             h += '<tr><td>' + r2.id + '</td><td>' +MESUI.escapeHtml(r2.username)+ '</td><td>' +MESUI.escapeHtml(r2.real_name||'')+ '</td>';
             h += '<td>' +MESUI.escapeHtml(r2.phone||'')+ '</td>';
+            h += '<td><span class="tag tag-run">' +MESUI.escapeHtml(r2.role_name || r2.role_key || '未分配')+ '</span></td>';
             h += '<td><span class="tag ' +MESUI.escapeHtml(r2.status ? 'tag-ok' : 'tag-draft')+ '">' +MESUI.escapeHtml(r2.status ? '正常' : '禁用')+ '</span></td>';
             h += '<td class="actions"><button class="btn btn-blue btn-sm" onclick=\'userEdit(' + escapeJson(r2) + ')\'>编辑</button>';
             if(r2.id !== 1) h += '<button class="btn btn-red btn-sm" onclick="userDel(' + r2.id + ')">删除</button>';
@@ -111,10 +126,13 @@ function userAdd() {
     document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>用户名<span style="color:red">*</span></label><input id="f_uname" type="text"></div>'
         + '<div class="form-item"><label>密码<span style="color:red">*</span></label><input id="f_pwd" type="password" minlength="6" autocomplete="new-password"></div></div>'
         + '<div class="form-row"><div class="form-item"><label>姓名</label><input id="f_rname" type="text"></div>'
-        + '<div class="form-item"><label>手机</label><input id="f_phone" type="text"></div></div>';
+        + '<div class="form-item"><label>手机</label><input id="f_phone" type="text"></div></div>'
+        + '<div class="form-row"><div class="form-item"><label>角色</label><select id="f_role">' + roleOptionsHtml('') + '</select></div></div>';
     modalSaveHandler = function() {
         var d = {username:document.getElementById('f_uname').value, password:document.getElementById('f_pwd').value,
             real_name:document.getElementById('f_rname').value, phone:document.getElementById('f_phone').value};
+        var roleId = document.getElementById('f_role').value;
+        if(roleId) d.role_id = Number(roleId);
         if(!d.username || d.password.length < 6) { alert('用户名不能为空，密码至少6位'); return; }
         api('/api/sys/user/add', {method:'POST', body:d}).then(function(r) {
             if(r && r.code === 0) { closeModal(); userLoad(); } else alert(r ? r.message : '保存失败');
@@ -127,9 +145,12 @@ function userEdit(row) {
     document.getElementById('mBody').innerHTML = '<div class="form-row"><div class="form-item"><label>用户名</label><input type="text" value="' + MESUI.escapeHtml(row.username) + '" disabled></div>'
         + '<div class="form-item"><label>新密码(留空不改)</label><input id="f_pwd" type="password"></div></div>'
         + '<div class="form-row"><div class="form-item"><label>姓名</label><input id="f_rname" type="text" value="' + MESUI.escapeHtml(row.real_name||'') + '"></div>'
-        + '<div class="form-item"><label>手机</label><input id="f_phone" type="text" value="' + MESUI.escapeHtml(row.phone||'') + '"></div></div>';
+        + '<div class="form-item"><label>手机</label><input id="f_phone" type="text" value="' + MESUI.escapeHtml(row.phone||'') + '"></div></div>'
+        + '<div class="form-row"><div class="form-item"><label>角色</label><select id="f_role">' + roleOptionsHtml(row.role_id) + '</select></div></div>';
     modalSaveHandler = function() {
         var d = {id:row.id, real_name:document.getElementById('f_rname').value, phone:document.getElementById('f_phone').value};
+        var roleId = document.getElementById('f_role').value;
+        if(roleId) d.role_id = Number(roleId);
         var pwd = document.getElementById('f_pwd').value;
         if(pwd) d.password = pwd;
         api('/api/sys/user/update', {method:'POST', body:d}).then(function(r) {

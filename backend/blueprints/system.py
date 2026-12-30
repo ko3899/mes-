@@ -35,7 +35,9 @@ def sys_user_list():
     
     total = db.execute(f"SELECT COUNT(*) as cnt FROM sys_user{where}", args).fetchone()['cnt']
     # 不返回密码字段
-    rows = db.execute(f"SELECT id, username, real_name, phone, email, dept_id, role_id, avatar, status, created_at FROM sys_user{where} ORDER BY id DESC LIMIT ? OFFSET ?",
+    rows = db.execute(f"SELECT u.id, u.username, u.real_name, u.phone, u.email, u.dept_id, u.role_id, u.avatar, u.status, u.created_at, "
+                      f"r.role_name AS role_name, r.role_key AS role_key "
+                      f"FROM sys_user u LEFT JOIN sys_role r ON r.id=u.role_id{where} ORDER BY u.id DESC LIMIT ? OFFSET ?",
                       args + [size, offset]).fetchall()
     return jsonify({'code': 0, 'data': {'list': [dict(r) for r in rows], 'total': total, 'page': page, 'size': size}})
 
