@@ -495,3 +495,12 @@ test('doImport escapes failed response messages', async () => {
     /&lt;img src=x onerror=alert\(4\)&gt;/
   );
 });
+
+
+test('ui_utils exports todayLocal and nowLocal used by admin pages', () => {
+  const ui = require('../admin/static/js/ui_utils.js');
+  assert.equal(typeof ui.todayLocal, 'function');
+  assert.equal(typeof ui.nowLocal, 'function');
+  assert.match(ui.todayLocal(), /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(ui.nowLocal(), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+});

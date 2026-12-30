@@ -101,3 +101,16 @@ def test_critical_messages_are_classified_missing_master():
                f"category='missing_master'" in src[src.find(message) - 200:src.find(message) + 200]
     assert "category='state_conflict'" in src[src.find('工单尚未冻结工艺路线') - 200:src.find('工单尚未冻结工艺路线') + 200]
     assert "category='quantity'" in src[src.find('库存不足') - 300:src.find('库存不足') + 200]
+
+
+def test_oversized_integer_input_returns_400_not_500(client):
+    """超大整数 id 等输入（SQLite INTEGER 溢出）按参数不合法处理（400），不应 500。"""
+    with client.session_transaction() as session:
+        session['user_id'] = 1
+        session['username'] = 'adm'
+    response = client.post('/api/base/process/delete', json={'id': 999999999999999999999})
+    assert response.status_code == 400, response.get_json()
+    body = response.get_json()
+    assert body.get('code') == 400
+    response2 = client.post('/api/prod/task/update', json={'id': 999999999999999999999, 'status': 1})
+    assert response2.status_code == 400, response2.get_json()

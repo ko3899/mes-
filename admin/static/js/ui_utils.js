@@ -3,6 +3,22 @@
     root.MESUI = api;
     if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function() {
+    // 本地日期时间 YYYY-MM-DD HH:MM:SS（用于 start_time 等字段）
+    function nowLocal() {
+        var d = new Date();
+        function p2(n) { return String(n).padStart(2, '0'); }
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' '
+            + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
+    }
+
+    // 本地日期 YYYY-MM-DD（用于表单默认日期；不依赖 UTC，避免时区偏移）
+    function todayLocal() {
+        var d = new Date();
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        return d.getFullYear() + '-' + m + '-' + day;
+    }
+
     function escapeHtml(value) {
         return String(value == null ? '' : value)
             .replace(/&/g, '&amp;')
@@ -523,6 +539,8 @@
     }
     return {
         escapeHtml: escapeHtml,
+        todayLocal: todayLocal,
+        nowLocal: nowLocal,
         menuPage: menuPage,
         exportTable: exportTable,
         importTable: importTable,

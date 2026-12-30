@@ -168,6 +168,7 @@ def create_app():
     @app.errorhandler(ValueError)
     @app.errorhandler(TypeError)
     @app.errorhandler(KeyError)
+    @app.errorhandler(OverflowError)
     def handle_input_error(e):
         if not _is_api_request():
             return _json_error(500, '服务器内部错误')
