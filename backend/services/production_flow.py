@@ -1,4 +1,5 @@
 """Transactional rules for the order-driven MES production chain."""
+import json
 from contextlib import contextmanager
 from datetime import datetime
 from uuid import uuid4
@@ -471,12 +472,22 @@ def request_material(db, request_id, quantity, user_id):
 
 
 def _material_issue_role_ok(db, user_id):
-    """发料是仓库/管理岗位的动作，操作员不能给自己发料。"""
-    role = db.execute(
-        "SELECT r.role_key FROM sys_user u JOIN sys_role r ON r.id=u.role_id WHERE u.id=?",
+    """发料需要 prod:material:issue 权限（仓管/管理岗位）；操作员不能给自己发料。"""
+    row = db.execute(
+        "SELECT r.menu_ids, r.role_key FROM sys_user u JOIN sys_role r ON r.id=u.role_id WHERE u.id=?",
         (user_id,),
     ).fetchone()
-    return bool(role and role['role_key'] in _MATERIAL_MANAGER_ROLES)
+    if not row:
+        return False
+    if row['role_key'] == 'admin':
+        return True
+    try:
+        perms = json.loads(row['menu_ids'] or '[]')
+    except Exception:
+        perms = []
+    if 'prod:material:issue' in perms:
+        return True
+    return row['role_key'] in _MATERIAL_MANAGER_ROLES
 
 
 def issue_material(db, request_id, quantity, warehouse_id, location_id, batch_no, user_id):

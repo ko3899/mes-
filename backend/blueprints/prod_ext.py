@@ -10,6 +10,7 @@ from services.production_flow import (
 prod_ext_bp = Blueprint('prod_ext', __name__)
 _prod_ext_write = permission_required('prod:extension:write')
 _prod_ext_read = permission_required('prod:extension:read')
+_material_issue = permission_required('prod:material:issue')
 
 
 def _legacy_ext_write_disabled():
@@ -114,7 +115,7 @@ def material_request_action(request_id):
 
 
 @prod_ext_bp.route('/api/prod/material/<int:request_id>/issue', methods=['POST'])
-@_prod_ext_write
+@_material_issue
 def material_issue_action(request_id):
     data = request.get_json(silent=True) or {}
     return _material_action_result(lambda: issue_material(

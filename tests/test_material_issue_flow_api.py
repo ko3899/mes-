@@ -137,4 +137,30 @@ def test_operator_can_request_but_cannot_issue_material(material_client):
         'quantity': 2, 'warehouse_id': 1, 'batch_no': 'MAT-BATCH-X',
     })
     assert issued.status_code == 403, issued.get_json()
-    assert '发料' in (issued.get_json().get('message') or '')
+    msg = issued.get_json().get('message') or ''
+    assert ('发料' in msg) or ('权限' in msg)
+
+
+def test_warehouse_keeper_can_issue_material(material_client):
+    """仓管员具备 prod:material:issue 后可以发料（200）；操作员不能。"""
+    from init_business_roles import init_business_roles
+    init_business_roles(database.DB_PATH)
+    db = sqlite3.connect(database.DB_PATH)
+    role = db.execute("SELECT id FROM sys_role WHERE role_key='warehouse_keeper'").fetchone()
+    uid = db.execute(
+        "INSERT INTO sys_user(username,password,real_name,status,role_id) VALUES('mat_wh','x','仓管员',1,?)",
+        (role[0],),
+    ).lastrowid
+    db.commit(); db.close()
+
+    request_id = material_client.ids['request']
+    with material_client.session_transaction() as session:
+        session['user_id'] = uid
+        session['username'] = 'mat_wh'
+    # 仓管先看领料需求列表（prod:extension:read）
+    lst = material_client.get('/api/prod/material/list?size=10')
+    assert lst.status_code == 200, lst.get_json()
+    issued = material_client.post(f'/api/prod/material/{request_id}/issue', json={
+        'quantity': 6, 'warehouse_id': 1, 'batch_no': 'MAT-BATCH-WH',
+    })
+    assert issued.status_code == 200, issued.get_json()

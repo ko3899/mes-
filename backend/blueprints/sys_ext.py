@@ -95,6 +95,7 @@ ACTION_PERMISSION_CATALOG = [
     {'key': 'prod:report:post', 'label': '报工-过账'},
     {'key': 'prod:extension:read', 'label': '生产扩展-查看'},
     {'key': 'prod:extension:write', 'label': '生产扩展-维护'},
+    {'key': 'prod:material:issue', 'label': '生产领料-发料'},
     {'key': 'eqp:read', 'label': '设备台账-查看'},
     {'key': 'eqp:write', 'label': '设备台账-维护'},
     {'key': 'doc:read', 'label': '文档-查看'},
