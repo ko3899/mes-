@@ -24,6 +24,8 @@
       addInspection: function (body) { return client.post('/api/qm/incoming/add', body); },
       inventory: function () { return client.get('/api/inv/balance/list'); },
       borrowTool: function (body) { return client.post('/api/tool/borrow/add', body); },
+      transfers: function (workorder_id) { return client.get('/api/prod/transfer/list?size=50&workorder_id=' + encodeURIComponent(workorder_id || '')); },
+      addTransfer: function (body) { return client.post('/api/prod/transfer/add', body); },
     };
   }
 

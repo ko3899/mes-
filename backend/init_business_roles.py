@@ -41,7 +41,7 @@ BUSINESS_ROLES = [
          'prod:workorder:read', 'prod:batch:read',
          'prod:task:read', 'prod:task:list', 'prod:task:write',
          'prod:report:read', 'prod:report:review', 'prod:report:post',
-         'prod:extension:read',
+         'prod:extension:read', 'prod:extension:write',
          'eqp:read',
          'flow:approve'],
     ),
@@ -50,7 +50,9 @@ BUSINESS_ROLES = [
         '扫码领取任务、执行生产、扫码报工、领料',
         ['base:read',
          'prod:batch:read',
+         'prod:workorder:read',
          'prod:task:read', 'prod:task:list', 'prod:task:write',
+         'prod:extension:read', 'prod:extension:write',
          'prod:report:read', 'prod:report:create'],
     ),
     (

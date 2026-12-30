@@ -90,6 +90,7 @@
           var result = await api.startTask(task.id); ui.toast(result.ok ? '任务已开始' : result.message); if (result.ok) render('task');
         }));
         actions.append(button('生产报工', 'button-primary', function () { ui.openReport(task, function () { render('report'); }); }));
+        if (Number(task.status) === 1) actions.append(button('转移下道', 'button-secondary', function () { ui.openTransfer(task, function () { render('task'); }); }));
         card.append(actions);
       }
       return card;
@@ -176,7 +177,12 @@
         var reportResult = await api.reports(); if (token !== generation) return; records.lastChild.remove();
         if (!reportResult.ok || !reportResult.data.list.length) records.append(empty('今日暂无记录', '提交报工后将在这里显示。'));
         else reportResult.data.list.forEach(function (item) {
-          var row = node('div', 'list-row'); var left = node('div'); left.append(node('strong', '', item.report_no), node('span', '', (item.process_name || '-') + ' · ' + (item.report_time || ''))); row.append(left, node('span', 'value-blue', '合格 ' + item.qualified_qty)); records.append(row);
+          var row = node('div', 'list-row'); var left = node('div'); left.append(node('strong', '', item.report_no), node('span', '', (item.process_name || '-') + ' · ' + (item.report_time || '')));
+          var appr = Number(item.approval_status);
+          var apprText = appr === 2 ? '已过账' : (appr === 1 ? '已审核' : (appr === 3 ? '已驳回' : '待审核'));
+          var apprClass = appr === 2 ? 'done' : (appr === 3 ? 'paused' : (appr === 1 ? 'running' : ''));
+          var right = node('span'); right.append(node('span', 'value-blue', '合格 ' + item.qualified_qty), node('span', 'status-tag ' + apprClass, apprText));
+          row.append(left, right); records.append(row);
         });
       }
     }

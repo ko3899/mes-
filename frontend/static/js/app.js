@@ -87,7 +87,7 @@
   function activate(user) {
     currentUser = user; byId('userName').textContent = user.real_name || user.username; byId('userAvatar').textContent = (user.real_name || user.username || '操').charAt(0);
     queue = kit.createOfflineQueue({storage: localStorage, userId: user.id, api: function (item) { return apiClient.request(item.url, {method: item.method, body: item.body}); }});
-    pages = kit.createCollectorPages({document: doc, api: api, scanner: scanner, container: byId('pageContent'), ui: {toast: toast, navigate: navigate, openReport: openReport}});
+    pages = kit.createCollectorPages({document: doc, api: api, scanner: scanner, container: byId('pageContent'), ui: {toast: toast, navigate: navigate, openReport: openReport, openTransfer: openTransfer}});
     setAuthenticatedView(true); setNetworkState(); navigate(localStorage.getItem('mes.collector.page') || 'home'); if (navigator.onLine !== false) syncOfflineQueue();
   }
     async function login(event) {
@@ -102,6 +102,37 @@
       }
       byId('passwordInput').value = ''; activate(result.data);
     }
+  function openTransfer(task, onSuccess) {
+    // 需要下道工序：先拉该工单的执行步骤
+    apiClient.request('/api/prod/workorder/' + encodeURIComponent(task.workorder_id) + '/executable-steps').then(function (res) {
+      var steps = res && res.ok && res.data ? (res.data.steps || res.data || []) : [];
+      if (!Array.isArray(steps)) steps = [];
+      if (!steps.length) { toast('该工单没有可转移的下道工序（可能未下达或已全部完成）'); return; }
+      var curIdx = steps.findIndex(function (s) { return Number(s.process_id) === Number(task.process_id); });
+      var target = curIdx >= 0 ? steps[curIdx + 1] : null;
+      if (!target) { toast('这是最后一道工序，无需转移'); return; }
+      var root = byId('modalRoot'); root.replaceChildren(); root.classList.remove('is-hidden');
+      var card = doc.createElement('form'); card.className = 'modal-card';
+      var title = doc.createElement('h2'); title.textContent = '工序转移';
+      var detail = doc.createElement('p'); detail.textContent = (task.task_no || '') + ' → ' + (target.process_name || ('工序 #' + target.process_id));
+      var qty = makeInput('number', '转移数量'); qty.min = '0.000001'; qty.step = 'any';
+      var actions = doc.createElement('div'); actions.className = 'action-row';
+      var cancel = doc.createElement('button'); cancel.type = 'button'; cancel.className = 'button button-secondary'; cancel.textContent = '取消'; cancel.addEventListener('click', closeModal);
+      var submit = doc.createElement('button'); submit.type = 'submit'; submit.className = 'button button-primary'; submit.textContent = '确认转移';
+      actions.append(cancel, submit);
+      card.append(title, detail, formField('转移数量', qty), actions); root.append(card);
+      card.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var q = Number(qty.value); if (!(q > 0)) { toast('请输入正确的转移数量'); return; }
+        submit.disabled = true;
+        var r = await apiClient.request('/api/prod/transfer/add', {method: 'POST', body: {workorder_id: task.workorder_id, from_process_id: task.process_id, to_process_id: target.process_id, quantity: q}});
+        submit.disabled = false;
+        if (r && r.ok) { closeModal(); toast('转移成功'); if (onSuccess) onSuccess(); }
+        else toast((r && r.message) || '转移失败');
+      });
+    });
+  }
+
   async function logout() { if (pages) pages.destroy(); await api.logout(); currentUser = null; queue = null; pages = null; closeModal(); setAuthenticatedView(false); byId('passwordInput').value = ''; }
 
   function openSettings() {
