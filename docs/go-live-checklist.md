@@ -3,7 +3,7 @@
 本清单汇总从代码到运维的全部上线准备项。按顺序逐项打勾,全部通过即可上线。
 每项标注了「负责人」和「验证方式」,便于团队分工。
 
-> 代码侧改动已全部完成并推送(commit `0a941dd`)。剩余为**真实环境验证**项。
+> 代码侧改动已完成（最新基线：`pytest tests/ -q` → **443 passed**；`node --test tests/admin_*.test.js tests/collector*.test.js` → **124 passed**）。剩余为**真实环境验证**项。
 
 ---
 
@@ -11,8 +11,9 @@
 
 ### 1.1 测试套件
 - [ ] 在干净环境克隆仓库,`pip install -r requirements.txt`
-- [ ] 运行 `python -m pytest tests/ -q`,确认 **258 passed, 0 failed**
-- [ ] 测试耗时应在 7 分钟以内(本机基准 6:43)
+- [ ] 运行 `python -m pytest tests/ -q`,确认 **443 passed, 0 failed**
+- [ ] 运行 `node --test tests/admin_*.test.js tests/collector*.test.js`,确认 **124 passed, 0 failed**
+- [ ] 测试耗时应在 7 分钟以内(本机基准约 4 分钟)
 - [ ] 确认 `pytest.ini` 含 `timeout = 30`(防卡死)
 - [ ] **负责人**:开发 / **验证**:`pytest` 输出
 
@@ -194,7 +195,35 @@
 - [ ] 库存:入出库正常
 - [ ] 导入导出:CSV/Excel 正常
 - [ ] 看板:实时刷新正常
+- [ ] 采集端:首页/扫码/任务/报工/质检/库存 + 领料申请/异常上报/设备点检 9 页正常
 - [ ] **负责人**:业务 / **验证**:手动操作
+
+---
+
+## 七附、上线前审计记录（2026-12-30）
+
+本轮上线前审计（自动化 + 浏览器）已验证：
+
+- 后端起 443 项、前端 124 项全绿；Python 编译 + 38 个 JS 语法通过
+- 未登录访问：无参 GET 仅 `/api/captcha`、`/api/version`、`/api/update/check` 返回 200（公开信息）；未登录 POST 可用入口 0 个
+- 零权限用户（`user` 角色）：可写接口 0 个（POST 全 403）
+- 空请求体 / 畸形 JSON / 负数 / null / 超大整数 压测：**0 个 500**
+- 后台 130 个菜单页全遍历：0 页面报错、0 个 4xx/5xx API
+- 采集端 6 主页面 + 3 快捷页 + 看板：正常
+- 生产模式实启（Waitress + `MES_ENV=production`）：`/healthz` `/readyz` 200，未登录访问 `/api/sys/user/list` 401，浏览器登录后台/采集端均成功
+- 上传（secure_filename + 随机名 + 扩展名白名单）、下载（按记录 id 取路径）、SQL 注入（表名/列名白名单）、XSS（通用列表 escapeHtml）已核查
+
+本轮修复并已入回归测试：
+
+1. 补齐 `MESUI.todayLocal` / `MESUI.nowLocal`（7 处页面调用未定义函数，修复前 `eqp/maintenance` 等页面报 TypeError）
+2. `OverflowError` 归入输入错误处理（超大整数 id 由 500 改为 400）
+
+上线前仍需人工确认（代码无法代替）：
+
+- **admin 默认密码 `admin123` 必须在首次登录后立即修改**
+- 新建用户必须**选角色**（默认 `user` 角色权限为空，登录后页面 403）
+- 只读接口/导出对「已登录用户」开放（含供应商、客户、库存、日志），若这些数据敏感需按岗位收紧
+- 反代（nginx）场景下登录限流按 `remote_addr`，需确认可信代理配置
 
 ---
 
