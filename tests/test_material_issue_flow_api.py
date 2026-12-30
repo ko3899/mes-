@@ -109,3 +109,32 @@ def test_material_action_rejects_unrelated_user(material_client):
     r = material_client.post(f'/api/prod/material/{request_id}/request', json={'quantity': 1})
     assert r.status_code == 403, r.get_json()
     assert '领料单' in (r.get_json().get('message') or '')
+
+
+def test_operator_can_request_but_cannot_issue_material(material_client):
+    """职责分离：操作员（该工单任务执行人）可以申请领料，但不能自己发料（403）。"""
+    from init_business_roles import init_business_roles
+    init_business_roles(database.DB_PATH)
+    db = sqlite3.connect(database.DB_PATH)
+    role = db.execute("SELECT id FROM sys_role WHERE role_key='operator'").fetchone()
+    uid = db.execute(
+        "INSERT INTO sys_user(username,password,real_name,status,role_id) VALUES('mat_op','x','操作员',1,?)",
+        (role[0],),
+    ).lastrowid
+    db.execute(
+        "INSERT INTO prod_task(task_no,workorder_id,process_id,planned_qty,status,assigned_to) "
+        "VALUES('MAT-TASK-1',?,1,10,1,?)", (material_client.ids['workorder'], uid),
+    )
+    db.commit(); db.close()
+
+    with material_client.session_transaction() as session:
+        session['user_id'] = uid
+        session['username'] = 'mat_op'
+    request_id = material_client.ids['request']
+    r = material_client.post(f'/api/prod/material/{request_id}/request', json={'quantity': 2})
+    assert r.status_code == 200, r.get_json()
+    issued = material_client.post(f'/api/prod/material/{request_id}/issue', json={
+        'quantity': 2, 'warehouse_id': 1, 'batch_no': 'MAT-BATCH-X',
+    })
+    assert issued.status_code == 403, issued.get_json()
+    assert '发料' in (issued.get_json().get('message') or '')

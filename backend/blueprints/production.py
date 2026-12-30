@@ -594,6 +594,14 @@ def prod_task_update():
             return jsonify({'code': 0, 'data': transition_status(db, 'task', data.get('id'), data.get('status'), session.get('user_id'))})
         except BusinessError as exc:
             return jsonify({'code': exc.status, 'message': str(exc)}), exc.status
+    db = get_db()
+    _row = db.execute('SELECT id, assigned_to FROM prod_task WHERE id=?', (data.get('id'),)).fetchone()
+    if not _row:
+        return jsonify({'code': 404, 'message': '任务不存在'}), 404
+    if not _task_owner_ok(db, _row, session.get('user_id')):
+        return jsonify({'code': 403, 'message': '只能操作分配给自己的任务（或由管理岗位操作）'}), 403
+    if 'assigned_to' in data and not _is_task_manager(db, session.get('user_id')):
+        return jsonify({'code': 403, 'message': '改派任务负责人只能由管理岗位操作'}), 403
     return _legacy_safe_update('prod_task', data,
         {'assigned_to', 'start_time', 'end_time', 'remark'}, {0},
         '已执行任务不可修改')
@@ -603,6 +611,12 @@ def prod_task_update():
 @_task_write
 def prod_task_delete():
     record_id = (request.get_json(silent=True) or {}).get('id')
+    db = get_db()
+    _row = db.execute('SELECT id, assigned_to FROM prod_task WHERE id=?', (record_id,)).fetchone()
+    if not _row:
+        return jsonify({'code': 404, 'message': '任务不存在'}), 404
+    if not _task_owner_ok(db, _row, session.get('user_id')):
+        return jsonify({'code': 403, 'message': '只能操作分配给自己的任务（或由管理岗位操作）'}), 403
     return _legacy_safe_delete('prod_task', record_id, {0}, '只有待执行任务可以删除', (
         ('SELECT 1 FROM prod_report WHERE task_id=? LIMIT 1', '任务已有报工，不能删除'),
     ))

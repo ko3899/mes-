@@ -176,3 +176,30 @@ def test_operator_cannot_report_other_users_task(db_path, client):
         'client_operation_id': 'own-test-1',
     })
     assert r.status_code == 403, r.get_json()
+
+
+def test_operator_cannot_bypass_task_ownership_via_update_or_delete(db_path, client):
+    """业务逻辑：不能通过 task/update 的普通字段分支或 task/delete 操作别人的任务。"""
+    uid_a = _mk_user(db_path, 'operator', 'opE')
+    uid_b = _mk_user(db_path, 'operator', 'opF')
+    conn = _connect(db_path)
+    cur = conn.execute(
+        "INSERT INTO prod_task(task_no, workorder_id, process_id, planned_qty, status, assigned_to) "
+        "VALUES('TK-BYP-A', 1, 1, 10, 0, ?)", (uid_a,))
+    task_a = cur.lastrowid
+    cur = conn.execute(
+        "INSERT INTO prod_task(task_no, workorder_id, process_id, planned_qty, status, assigned_to) "
+        "VALUES('TK-BYP-B', 1, 1, 10, 0, ?)", (uid_b,))
+    task_b = cur.lastrowid
+    conn.commit(); conn.close()
+
+    _login(client, uid_b, 'opF')
+    # 普通字段分支：改别人的任务备注 → 403
+    r = client.post('/api/prod/task/update', json={'id': task_a, 'remark': 'hack'})
+    assert r.status_code == 403, r.get_json()
+    # 删除别人的任务 → 403
+    r2 = client.post('/api/prod/task/delete', json={'id': task_a})
+    assert r2.status_code == 403, r2.get_json()
+    # 改派自己的任务负责人（assigned_to）→ 403（改派是管理岗位的活）
+    r3 = client.post('/api/prod/task/update', json={'id': task_b, 'assigned_to': uid_a})
+    assert r3.status_code == 403, r3.get_json()

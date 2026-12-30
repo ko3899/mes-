@@ -470,6 +470,15 @@ def request_material(db, request_id, quantity, user_id):
     return _dict(db.execute('SELECT * FROM prod_material_req WHERE id=?', (request_id,)).fetchone())
 
 
+def _material_issue_role_ok(db, user_id):
+    """发料是仓库/管理岗位的动作，操作员不能给自己发料。"""
+    role = db.execute(
+        "SELECT r.role_key FROM sys_user u JOIN sys_role r ON r.id=u.role_id WHERE u.id=?",
+        (user_id,),
+    ).fetchone()
+    return bool(role and role['role_key'] in _MATERIAL_MANAGER_ROLES)
+
+
 def issue_material(db, request_id, quantity, warehouse_id, location_id, batch_no, user_id):
     quantity = _positive(quantity, '发料数量必须大于0')
     with _atomic(db):
@@ -478,6 +487,8 @@ def issue_material(db, request_id, quantity, warehouse_id, location_id, batch_no
             raise BusinessError('领料需求不存在', 404)
         if not _material_owner_ok(db, request_row, user_id):
             raise BusinessError('只能操作自己工单的领料单（或由管理岗位/仓管操作）', 403)
+        if not _material_issue_role_ok(db, user_id):
+            raise BusinessError('发料只能由管理岗位或仓管操作', 403)
         remaining = float(request_row['requested_qty'] or request_row['required_qty']) - float(request_row['issued_qty'] or 0)
         if quantity > remaining:
             raise BusinessError('发料数量超过待发数量')
