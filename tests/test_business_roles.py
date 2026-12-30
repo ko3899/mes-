@@ -131,3 +131,48 @@ def test_operator_can_start_own_task(db_path, client):
     # 用一个不存在的任务 id 走接口：应通过权限进入业务校验（不是 403）
     r = client.post('/api/prod/task/update', json={'id': 999999, 'status': 1})
     assert r.status_code != 403
+
+
+def test_operator_cannot_start_other_users_task(db_path, client):
+    """业务逻辑：操作员不能操作分配给别人的任务（只能操作自己任务 / 管理岗位可代操作）。"""
+    # 建两条任务：一条归 A（opA），一条归 B（opB）
+    uid_a = _mk_user(db_path, 'operator', 'opA')
+    uid_b = _mk_user(db_path, 'operator', 'opB')
+    conn = _connect(db_path)
+    cur = conn.execute(
+        "INSERT INTO prod_task(task_no, workorder_id, process_id, planned_qty, status, assigned_to) "
+        "VALUES('TK-OWN-A', 1, 1, 10, 0, ?)", (uid_a,))
+    task_a = cur.lastrowid
+    cur = conn.execute(
+        "INSERT INTO prod_task(task_no, workorder_id, process_id, planned_qty, status, assigned_to) "
+        "VALUES('TK-OWN-B', 1, 1, 10, 0, ?)", (uid_b,))
+    task_b = cur.lastrowid
+    conn.commit(); conn.close()
+
+    _login(client, uid_b, 'opB')
+    # B 改 A 的任务 → 403
+    r = client.post('/api/prod/task/update', json={'id': task_a, 'status': 1})
+    assert r.status_code == 403, r.get_json()
+    # B 改自己的任务 → 进入业务校验（不是 403）
+    r2 = client.post('/api/prod/task/update', json={'id': task_b, 'status': 1})
+    assert r2.status_code != 403
+
+
+def test_operator_cannot_report_other_users_task(db_path, client):
+    """业务逻辑：操作员不能给分配给别人的任务报工（403）。"""
+    uid_a = _mk_user(db_path, 'operator', 'opC')
+    uid_b = _mk_user(db_path, 'operator', 'opD')
+    conn = _connect(db_path)
+    cur = conn.execute(
+        "INSERT INTO prod_task(task_no, workorder_id, process_id, planned_qty, status, assigned_to) "
+        "VALUES('TK-RPT-A', 1, 1, 10, 1, ?)", (uid_a,))
+    task_a = cur.lastrowid
+    conn.commit(); conn.close()
+
+    _login(client, uid_b, 'opD')
+    r = client.post('/api/prod/report/add', json={
+        'task_id': task_a, 'workorder_id': 1, 'process_id': 1,
+        'qualified_qty': 1, 'defect_qty': 0, 'controlled': True,
+        'client_operation_id': 'own-test-1',
+    })
+    assert r.status_code == 403, r.get_json()

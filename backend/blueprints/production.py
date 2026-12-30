@@ -584,8 +584,14 @@ def prod_task_add():
 def prod_task_update():
     data = request.get_json(silent=True) or {}
     if 'status' in data:
+        db = get_db()
+        task = db.execute('SELECT id, assigned_to FROM prod_task WHERE id=?', (data.get('id'),)).fetchone()
+        if not task:
+            return jsonify({'code': 404, 'message': '任务不存在'}), 404
+        if not _task_owner_ok(db, task, session.get('user_id')):
+            return jsonify({'code': 403, 'message': '只能操作分配给自己的任务（或由管理岗位操作）'}), 403
         try:
-            return jsonify({'code': 0, 'data': transition_status(get_db(), 'task', data.get('id'), data.get('status'), session.get('user_id'))})
+            return jsonify({'code': 0, 'data': transition_status(db, 'task', data.get('id'), data.get('status'), session.get('user_id'))})
         except BusinessError as exc:
             return jsonify({'code': exc.status, 'message': str(exc)}), exc.status
     return _legacy_safe_update('prod_task', data,
@@ -963,6 +969,30 @@ def _recalculate_task_and_workorder(db, task_id, workorder_id):
     )
 
 
+# 可以操作任意任务的管理岗位（其余用户只能操作分配给自己的任务）
+_TASK_MANAGER_ROLES = {'admin', 'workshop_leader', 'planner'}
+
+
+def _task_owner_ok(db, task_row, user_id):
+    """当前用户能否操作该任务：管理岗位放行；否则必须是任务的执行人（assigned_to==user_id）。"""
+    if not task_row:
+        return False
+    if task_row['assigned_to'] is None:
+        # 未分配的任务：只有管理岗位可操作
+        return _is_task_manager(db, user_id)
+    if int(task_row['assigned_to']) == int(user_id):
+        return True
+    return _is_task_manager(db, user_id)
+
+
+def _is_task_manager(db, user_id):
+    row = db.execute(
+        """SELECT r.role_key FROM sys_user u JOIN sys_role r ON r.id=u.role_id WHERE u.id=?""",
+        (user_id,),
+    ).fetchone()
+    return bool(row and row['role_key'] in _TASK_MANAGER_ROLES)
+
+
 def _create_report(data, user_id):
     db = get_db()
     if data.get('controlled') is not True:
@@ -1011,6 +1041,9 @@ def _create_report(data, user_id):
         if not task:
             db.rollback()
             return {'code': 404, 'message': '任务不存在'}
+        if not _task_owner_ok(db, task, user_id):
+            db.rollback()
+            return {'code': 403, 'message': '只能给分配给自己的任务报工（或由管理岗位代报）'}
         if int(task['workorder_id']) != workorder_id:
             db.rollback()
             return {'code': 400, 'message': '任务与工单不匹配'}
