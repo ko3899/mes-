@@ -26,6 +26,14 @@
       borrowTool: function (body) { return client.post('/api/tool/borrow/add', body); },
       transfers: function (workorder_id) { return client.get('/api/prod/transfer/list?size=50&workorder_id=' + encodeURIComponent(workorder_id || '')); },
       addTransfer: function (body) { return client.post('/api/prod/transfer/add', body); },
+      materialReqs: function () { return client.get('/api/prod/material/list?size=50'); },
+      requestMaterial: function (id, quantity) { return client.post('/api/prod/material/' + id + '/request', {quantity: quantity}); },
+      receiveMaterial: function (id, quantity) { return client.post('/api/prod/material/' + id + '/receive', {quantity: quantity}); },
+      returnMaterial: function (id, quantity) { return client.post('/api/prod/material/' + id + '/return', {quantity: quantity}); },
+      exceptions: function () { return client.get('/api/process/exception/list?size=50'); },
+      addException: function (body) { return client.post('/api/process/exception/add', body); },
+      checkPlans: function () { return client.get('/api/eqp/maintenance/list?size=50'); },
+      addCheck: function (body) { return client.post('/api/eqp/check/add', body); },
     };
   }
 

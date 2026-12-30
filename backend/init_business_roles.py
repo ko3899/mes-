@@ -53,7 +53,8 @@ BUSINESS_ROLES = [
          'prod:workorder:read',
          'prod:task:read', 'prod:task:list', 'prod:task:write',
          'prod:extension:read', 'prod:extension:write',
-         'prod:report:read', 'prod:report:create'],
+         'prod:report:read', 'prod:report:create',
+         'process:write', 'eqp:write'],
     ),
     (
         'quality_inspector', '质检员',

@@ -78,7 +78,7 @@
       closeModal(); toast('报工成功'); if (onSuccess) onSuccess();
     });
   }
-  var titles = {home: '现场工作台', scan: '扫码采集', task: '我的任务', report: '生产报工', quality: '来料检验', material: '库存 / 工具'};
+  var titles = {home: '现场工作台', scan: '扫码采集', task: '我的任务', report: '生产报工', quality: '来料检验', material: '库存 / 工具', materialreq: '领料 / 退料', exception: '异常上报', check: '设备点检'};
   function navigate(page) {
     currentPage = titles[page] ? page : 'home'; localStorage.setItem('mes.collector.page', currentPage); byId('pageTitle').textContent = titles[currentPage];
     doc.querySelectorAll('.nav-item').forEach(function (item) { var active = item.dataset.page === currentPage; item.classList.toggle('is-active', active); if (active) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current'); });

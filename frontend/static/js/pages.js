@@ -104,7 +104,7 @@
       });
       container.append(metrics);
       var quick = section('快捷操作', '常用入口'); var grid = node('div', 'quick-grid');
-      [['扫码报工', '扫描工单、任务或产品码', 'scan'], ['生产报工', '选择当前任务快速上报', 'report'], ['质量检验', '提交来料检验结果', 'quality'], ['我的任务', '查看个人生产任务', 'task']].forEach(function (item) {
+      [['扫码报工', '扫描工单、任务或产品码', 'scan'], ['生产报工', '选择当前任务快速上报', 'report'], ['领料申请', '提交领料申请或退料', 'materialreq'], ['异常上报', '质量/设备/物料异常上报', 'exception'], ['设备点检', '按维护计划登记点检', 'check'], ['质量检验', '提交来料检验结果', 'quality'], ['我的任务', '查看个人生产任务', 'task']].forEach(function (item) {
         var action = button('', 'quick-action', function () { ui.navigate(item[2]); }); action.append(node('strong', '', item[0]), node('span', '', item[1])); grid.append(action);
       });
       quick.append(grid); container.append(quick);
@@ -228,6 +228,103 @@
       borrow.append(form); container.append(borrow);
     }
 
+
+    // ==================== 领料申请 / 退料（现场） ====================
+    async function renderMaterialReq(token) {
+      container.append(intro('MATERIAL REQUEST', '领料 / 退料', '查看本工单的领料需求，提交领料申请或退料。'));
+      var host = section('领料需求', '最多 50 条'); host.append(loading()); container.append(host);
+      var result = await api.materialReqs(); if (token !== generation) return;
+      host.lastChild.remove();
+      var rows = result.ok && result.data ? (result.data.list || []) : [];
+      if (!rows.length) { host.append(empty('暂无需领料的物料', result.ok ? '工单下达后会自动生成领料需求。' : result.message)); return; }
+      rows.forEach(function (m) {
+        var card = node('article', 'task-card');
+        var head = node('div', 'task-card-header');
+        head.append(node('strong', '', m.req_no || ('需求 #' + m.id)), node('span', 'status-tag', (m.status === 0 ? '待申请' : m.status === 1 ? '已申请' : '已发料')));
+        var meta = node('div', 'task-meta');
+        [['工单', m.workorder_no || '-'], ['物料', m.product_name || ('#' + m.product_id)], ['需求数', m.required_qty || 0], ['已申请', m.requested_qty || 0]].forEach(function (it) {
+          var c = node('span', '', it[0]); c.append(node('b', '', it[1])); meta.append(c);
+        });
+        var form = node('form', 'form-grid two');
+        var qty = input('number', '数量'); qty.min = '0.000001'; qty.step = 'any';
+        var reqBtn = button('提交领料申请', 'button-primary', function () {}); reqBtn.type = 'submit';
+        form.append(field('数量', qty), reqBtn);
+        form.addEventListener('submit', async function (ev) {
+          ev.preventDefault();
+          var q = Number(qty.value);
+          if (!(q > 0)) { ui.toast('请输入正确的数量'); return; }
+          reqBtn.disabled = true;
+          var r = await api.requestMaterial(Number(m.id), q);
+          reqBtn.disabled = false;
+          if (r.ok) { ui.toast('领料申请已提交'); render('materialreq'); } else showError(r);
+        });
+        card.append(head, meta, form);
+        host.append(card);
+      });
+    }
+
+    // ==================== 异常上报 ====================
+    async function renderException(token) {
+      container.append(intro('EXCEPTION REPORT', '异常上报', '发现质量/设备/物料/安全异常，立即上报。'));
+      var formCard = section('提交异常', 'EX'); var form = node('form', 'form-grid two');
+      var typeSel = node('select', 'form-control');
+      ['设备', '质量', '物料', '安全', '其他'].forEach(function (v) { var o = node('option', '', v); o.value = v; typeSel.append(o); });
+      var sevSel = node('select', 'form-control');
+      ['一般', '严重', '紧急'].forEach(function (v) { var o = node('option', '', v); o.value = v; sevSel.append(o); });
+      var station = input('text', '工位/机台'); var desc = node('textarea', 'form-control'); desc.placeholder = '异常描述';
+      var btn = button('提交异常', 'button-danger button-large', function () {}); btn.type = 'submit';
+      form.append(field('异常类型', typeSel), field('严重程度', sevSel), field('工位/机台', station), field('描述', desc), btn);
+      form.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        if (!desc.value.trim()) { ui.toast('请填写异常描述'); return; }
+        btn.disabled = true;
+        var r = await api.addException({exception_type: typeSel.value, severity: sevSel.value, station: station.value.trim(), description: desc.value.trim(), status: 0});
+        btn.disabled = false;
+        if (r.ok) { ui.toast('异常已上报'); render('exception'); } else showError(r);
+      });
+      formCard.append(form); container.append(formCard);
+      var list = section('最近异常', '最多 20 条'); list.append(loading()); container.append(list);
+      var res = await api.exceptions(); if (token !== generation) return; list.lastChild.remove();
+      var rows = res.ok && res.data ? (res.data.list || []) : [];
+      if (!rows.length) { list.append(empty('暂无异常记录', res.ok ? '' : res.message)); return; }
+      rows.slice(0, 20).forEach(function (e) {
+        var row = node('div', 'list-row'); var left = node('div');
+        left.append(node('strong', '', e.exception_no || ('#' + e.id)), node('span', '', (e.exception_type || '-') + ' · ' + (e.description || '').slice(0, 30)));
+        row.append(left, node('span', 'status-tag ' + (Number(e.status) === 1 ? 'done' : ''), Number(e.status) === 1 ? '已处理' : '待处理'));
+        list.append(row);
+      });
+    }
+
+    // ==================== 设备点检 ====================
+    async function renderCheck(token) {
+      container.append(intro('EQUIPMENT CHECK', '设备点检', '按维护计划登记点检结果。'));
+      var host = section('待点检计划', '按维护计划'); host.append(loading()); container.append(host);
+      var res = await api.checkPlans(); if (token !== generation) return;
+      host.lastChild.remove();
+      var rows = res.ok && res.data ? (res.data.list || []) : [];
+      if (!rows.length) { host.append(empty('暂无可点检设备', res.ok ? '需先在后台「设备管理 → 维护计划」维护计划。' : res.message)); return; }
+      rows.forEach(function (p) {
+        var card = node('article', 'task-card');
+        var head = node('div', 'task-card-header');
+        head.append(node('strong', '', p.plan_name || ('计划 #' + p.id)), node('span', 'status-tag', '下次 ' + (p.next_date || '-')));
+        var meta = node('div', 'task-meta');
+        [['设备', p.equipment_name || p.equipment_id || '-'], ['频次', p.frequency || '-']].forEach(function (it) { var c = node('span', '', it[0]); c.append(node('b', '', it[1])); meta.append(c); });
+        var form = node('form', 'form-grid two');
+        var resultSel = node('select', 'form-control'); ['正常', '异常'].forEach(function (v) { var o = node('option', '', v); o.value = v; resultSel.append(o); });
+        var remark = input('text', '备注');
+        var btn = button('提交点检', 'button-primary', function () {}); btn.type = 'submit';
+        form.append(field('点检结果', resultSel), field('备注', remark), btn);
+        form.addEventListener('submit', async function (ev) {
+          ev.preventDefault();
+          btn.disabled = true;
+          var r = await api.addCheck({plan_id: Number(p.id), check_result: resultSel.value, remark: remark.value.trim()});
+          btn.disabled = false;
+          if (r.ok) { ui.toast('点检已登记'); render('check'); } else showError(r);
+        });
+        card.append(head, meta, form); host.append(card);
+      });
+    }
+
     function render(page) {
       generation += 1; var token = generation; scanner.unmount(); clear(container);
       if (page === 'scan') renderScan();
@@ -235,6 +332,9 @@
       else if (page === 'report') renderTasks(token, true);
       else if (page === 'quality') renderQuality(token);
       else if (page === 'material') renderMaterial(token);
+      else if (page === 'materialreq') renderMaterialReq(token);
+      else if (page === 'exception') renderException(token);
+      else if (page === 'check') renderCheck(token);
       else renderHome(token);
     }
     function destroy() { generation += 1; scanner.unmount(); clear(container); }
