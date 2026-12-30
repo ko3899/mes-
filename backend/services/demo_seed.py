@@ -378,6 +378,24 @@ def seed_demo_data(db, user_id=1):
     except Exception as exc:  # pragma: no cover
         skipped.append('ng_disposition:' + str(exc)[:60])
 
+    # ---------- 10. 设备维护计划（让采集端「设备点检」有数据可操作） ----------
+    try:
+        eqp_row = _find_code(db, 'eqp_ledger', 'DEMO-EQP01')
+        eqp_id = db.execute('SELECT id FROM eqp_ledger WHERE code=?', ('DEMO-EQP01',)).fetchone()
+        if eqp_id:
+            eqp_id = eqp_id['id']
+        if eqp_id and not _row(db, 'SELECT id FROM eqp_maintenance_plan WHERE plan_name=?', ('DEMO-日常点检',)):
+            db.execute(
+                "INSERT INTO eqp_maintenance_plan (plan_name, equipment_id, check_items, frequency, next_date, status) "
+                "VALUES (?,?,?,?,?,1)",
+                ('DEMO-日常点检', eqp_id, '外观/紧固/润滑', '日', today.strftime('%Y-%m-%d')),
+            )
+            created.append('maintenance_plan')
+        else:
+            skipped.append('maintenance_plan')
+    except Exception as exc:  # pragma: no cover
+        skipped.append('maintenance_plan:' + str(exc)[:60])
+
     return {'created': created, 'skipped': skipped}
 
 def clear_demo_data(db):
@@ -449,6 +467,11 @@ def clear_demo_data(db):
     removed['base_workshop'] = delete("DELETE FROM base_workshop WHERE code LIKE ?", like)
     removed['base_customer'] = delete("DELETE FROM base_customer WHERE code LIKE ?", like)
     removed['base_supplier'] = delete("DELETE FROM base_supplier WHERE code LIKE ?", like)
+    removed['eqp_check_workorder'] = delete(
+        "DELETE FROM eqp_check_workorder WHERE plan_id IN "
+        "(SELECT id FROM eqp_maintenance_plan WHERE plan_name LIKE ?)", like)
+    removed['eqp_maintenance_plan'] = delete(
+        "DELETE FROM eqp_maintenance_plan WHERE plan_name LIKE ?", like)
     removed['eqp_ledger'] = delete("DELETE FROM eqp_ledger WHERE code LIKE ?", like)
     return removed
 

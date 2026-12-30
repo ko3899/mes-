@@ -147,3 +147,16 @@ def test_demo_seed_clear_removes_demo_data_and_reseed_works(client):
                      'routes': 0, 'workorders': 0, 'workshops': 0}
     reseed = client.post('/api/sys/demo-seed').get_json()
     assert 'ng_disposition' in reseed['data']['created']
+
+
+def test_demo_seed_creates_maintenance_plan_for_check_page(client):
+    """演示数据应含一条设备维护计划，让采集端「设备点检」页有数据可操作。"""
+    body = client.post('/api/sys/demo-seed').get_json()
+    assert 'maintenance_plan' in body['data']['created']
+    plans = client.get('/api/eqp/maintenance/list?size=10').get_json()['data']
+    assert plans['total'] >= 1
+    plan = plans['list'][0]
+    assert plan['plan_name'] == 'DEMO-日常点检'
+    # 点检提交：合法结果 -> 200，next_date 推进
+    r = client.post('/api/eqp/check/add', json={'plan_id': plan['id'], 'check_result': '正常'})
+    assert r.status_code == 200, r.get_json()
